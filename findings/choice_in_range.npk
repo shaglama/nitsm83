@@ -1,0 +1,25 @@
+// Finding 2: refused, NITPICK-PARSE-002: a range's bound that is an `is` needs ( )
+// around it, and the message doesn't say so. See FINDINGS.md.
+mod:choice_in_range;
+
+func:main = int32(cstring[]:argv) {
+    int64:n = 0i64;
+    for (int64:i in 0i64...is (argv.len > 1i64) : 2i64 : 3i64) { n = n +% 1i64; }
+    if (n != 3i64) { exit 1i32; }
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (IntOverflow)    { exit 20i32; },
+        (OutOfBounds)    { exit 21i32; },
+        (HeapOom)        { exit 22i32; },
+        (HeapBadRequest) { exit 23i32; },
+        (WildLeak)       { exit 24i32; },
+        (Unreachable)    { exit 25i32; },
+        (StackExhausted) { exit 26i32; },
+        (MachineFault)   { exit 27i32; },
+        (*)              { exit 99i32; }
+    }
+    exit 99i32;
+};

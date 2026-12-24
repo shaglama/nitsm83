@@ -94,6 +94,7 @@ func:flag = bool(string:word, Asm->:a, Options->:o) never fails {
     else if (string_equals(word, "--super")) { o.header.super = 3i64; }
     else if (string_equals(word, "--not-japanese")) { o.header.region = 1i64; }
     else if (string_equals(word, "--raw")) { o.leave = true; }
+    else if (string_equals(word, "--export-all")) { a.share_all = true; }
     else if (string_equals(word, "--tiny")) { a.tiny = true; }
     else if (string_equals(word, "--flat-wram")) { a.flat_wram = true; }
     else if (string_equals(word, "--dmg")) { a.flat_wram = true; a.dmg = true; }

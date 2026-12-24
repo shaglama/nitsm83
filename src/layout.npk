@@ -69,7 +69,7 @@ func:spot_in = Spot(Asm->:a, Shelves->:shelves, int64:s, Area:r, int64:list) nev
 };
 
 func:called = string(Asm->:a, int64:s) never fails {
-    string:text = `"&{raw text_of(a, a.sections[s].name)}" (&{a.sections[s].size} bytes`;
+    string:text = `"&{raw text_of(a, a.sections[s].name)}" (&{raw bytes(a.sections[s].size)}`;
     if (a.sections[s].org >= 0i64) { text = text + ", at " + raw hex(a.sections[s].org); }
     if (a.sections[s].bank >= 0i64) { text = text + `, bank &{a.sections[s].bank}`; }
     pass text + ")";

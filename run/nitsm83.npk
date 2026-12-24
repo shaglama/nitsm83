@@ -28,6 +28,7 @@ Where things are, and what to write:
   -I FOLDER            look here too for the files that INCLUDE and INCBIN name
   -P FILE              include this file before each source file
   -D NAME[=TEXT]       define NAME, as TEXT or as 1
+  --export-all         every label can be used in the other source files
   --sym FILE           the symbols and their addresses, for a debugger
   --map FILE           what is in each bank, and what is free
 

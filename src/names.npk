@@ -157,10 +157,10 @@ pub func:export = NIL(Asm->:a) {
         } else { t = relay any_name(a); }
         int64:i = (raw symbol_for(a, t.text)) => int64;
         if (a.symbols[i].what == What.Text || a.symbols[i].what == What.Macro) {
-            relay refuse_at(a, t.loc, "only labels and numbers can be exported");
+            relay warn_at(a, t.loc, "only labels and numbers can be exported, and this is neither");
         }
         a.symbols[i].exported = true;
-        if (!(relay took(a, Tok.Comma))) { pass NIL; }
+        if (!(relay comma_and_more(a))) { pass NIL; }
     }
     pass NIL;
 };
@@ -176,7 +176,7 @@ pub func:purge = NIL(Asm->:a) {
         }
         a.symbols[i].what = What.Unknown;
         a.symbols[i].exported = false;
-        if (!(relay took(a, Tok.Comma))) { pass NIL; }
+        if (!(relay comma_and_more(a))) { pass NIL; }
     }
     pass NIL;
 };
@@ -194,7 +194,7 @@ pub func:char_map = NIL(Asm->:a) {
     relay expect(a, Tok.Comma, "a comma");
     while (true) unbounded {                    // to the end of the line at most
         drop list_push(@numbers, relay known_here(a));
-        if (!(relay took(a, Tok.Comma))) { break; }
+        if (!(relay comma_and_more(a))) { break; }
     }
     for (int64:i in 0i64...numbers.count) { drop list_push(@a.map_values, numbers[i]); }
     drop add_mapping(a, a.map, key, first, numbers.count);

@@ -1,0 +1,47 @@
+# FOLDER in tests/vendor, then the sources and the options (see scripts/results.sh)
+nitdmg/roms/carbon-core src/main.asm tiny dmg pad=255
+ucity all:source,data share pad=255
+examples src/background-tile/background-tile.asm -I. -Isrc -I../hardware.inc
+examples src/oamdma/oamdma.asm -I. -Isrc -I../hardware.inc
+examples src/sprite/sprite.asm -I. -Isrc -I../hardware.inc
+examples src/vblank/vblank.asm -I. -Isrc -I../hardware.inc
+libbet src/bcd.z80 -I. -Isrc -I../hardware.inc
+libbet src/pads.z80 -I. -Isrc -I../hardware.inc
+libbet src/rand.z80 -I. -Isrc -I../hardware.inc
+little-things/afterglow src/bcd.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/afterglow src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/bordercrossing src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/bordercrossing src/popslide.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/bordercrossing src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/drumkit src/pads.asm -I. -Isrc -I../../hardware.inc -I../common
+little-things/firstwhite src/ppuclear.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/firstwhite src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/gbpng src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/gbpng src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/sgb-retention src/pads.s -I. -Isrc -I../../hardware.inc -I../common
+little-things/sgbears src/bcd.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/sgbears src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/sgbears src/ppuclear.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/sgbears src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/sgbkeyirq src/bcd.s -I. -Isrc -I../../hardware.inc -I../common
+little-things/sgbkeyirq src/pads.s -I. -Isrc -I../../hardware.inc -I../common
+little-things/tellinglys src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/tellinglys src/ppuclear.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/tellinglys src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common
+little-things/trnstress src/pads.s -I. -Isrc -I../../hardware.inc -I../common
+little-things/uaflag uaflag.z80 -I. -Isrc -I../../hardware.inc -I../common
+shock-lobster src/hiscore.asm -I. -Isrc -I../hardware.inc -Isrc/include
+shock-lobster src/misc/bcd.asm -I. -Isrc -I../hardware.inc -Isrc/include
+shock-lobster src/misc/rand.asm -I. -Isrc -I../hardware.inc -Isrc/include
+tutorial/galactic-armada src/main/utils/math.asm -I. -Isrc -I../../hardware.inc
+tutorial/galactic-armada src/main/utils/memory-utils.asm -I. -Isrc -I../../hardware.inc
+tutorial/unbricked/audio main.asm -I. -Isrc -I../../../hardware.inc
+tutorial/unbricked/bcd main.asm -I. -Isrc -I../../../hardware.inc
+tutorial/unbricked/bricks main.asm -I. -Isrc -I../../../hardware.inc
+tutorial/unbricked/collision main.asm -I. -Isrc -I../../../hardware.inc
+tutorial/unbricked/functions main.asm -I. -Isrc -I../../../hardware.inc
+tutorial/unbricked/getting-started main.asm -I. -Isrc -I../../../hardware.inc
+tutorial/unbricked/input main.asm -I. -Isrc -I../../../hardware.inc
+tutorial/unbricked/objects main.asm -I. -Isrc -I../../../hardware.inc
+tutorial/unbricked/serial-link sio.asm -I. -Isrc -I../../../hardware.inc
+tutorial/unbricked/title-screen input.asm -I. -Isrc -I../../../hardware.inc

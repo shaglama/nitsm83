@@ -1,0 +1,39 @@
+# nitsm83's options | rgbfix's, to compare the header that each makes | the source in tests/cases, if it isn't program.asm
+|
+--title ABCDEFGHIJKLMNOP | -t ABCDEFGHIJKLMNOP
+--title ABCDEFGHIJKLMNO --color | -c -t ABCDEFGHIJKLMNO
+--color-only | -C
+--game-id WXYZ --title ELEVENCHARS | -i WXYZ -t ELEVENCHARS
+--maker 01 --old-maker 0x33 --super | -k 01 -l 0x33 -s
+--ram 3 --not-japanese --version 7 | -r 3 -j -n 7
+--cartridge 0xEA --version $FF | -m 0xEA -n 255
+--cartridge ROM | -m ROM
+--cartridge MBC1 | -m MBC1
+--cartridge MBC1+RAM | -m MBC1+RAM
+--cartridge MBC1+RAM+BATTERY | -m MBC1+RAM+BATTERY
+--cartridge MBC2 | -m MBC2
+--cartridge MBC2+BATTERY | -m MBC2+BATTERY
+--cartridge ROM+RAM | -m ROM+RAM
+--cartridge ROM+RAM+BATTERY | -m ROM+RAM+BATTERY
+--cartridge MMM01 | -m MMM01
+--cartridge MMM01+RAM | -m MMM01+RAM
+--cartridge MMM01+RAM+BATTERY | -m MMM01+RAM+BATTERY
+--cartridge MBC3+TIMER+BATTERY | -m MBC3+TIMER+BATTERY
+--cartridge MBC3+TIMER+RAM+BATTERY | -m MBC3+TIMER+RAM+BATTERY
+--cartridge MBC3 | -m MBC3
+--cartridge MBC3+RAM | -m MBC3+RAM
+--cartridge MBC3+RAM+BATTERY | -m MBC3+RAM+BATTERY
+--cartridge MBC5 | -m MBC5
+--cartridge MBC5+RAM | -m MBC5+RAM
+--cartridge MBC5+RAM+BATTERY | -m MBC5+RAM+BATTERY
+--cartridge MBC5+RUMBLE | -m MBC5+RUMBLE
+--cartridge MBC5+RUMBLE+RAM | -m MBC5+RUMBLE+RAM
+--cartridge MBC5+RUMBLE+RAM+BATTERY | -m MBC5+RUMBLE+RAM+BATTERY
+--cartridge MBC6 | -m MBC6
+--cartridge MBC7+SENSOR+RUMBLE+RAM+BATTERY | -m MBC7+SENSOR+RUMBLE+RAM+BATTERY
+--cartridge POCKET+CAMERA | -m POCKET_CAMERA
+--cartridge BANDAI+TAMA5 | -m TAMA5
+--cartridge HUC3 | -m HUC3
+--cartridge HUC1+RAM+BATTERY | -m HUC1+RAM+BATTERY
+| |two-banks.asm
+--title T | -t T |sections.asm

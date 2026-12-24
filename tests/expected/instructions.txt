@@ -1,0 +1,2153 @@
+adc a	8f
+adc b	88
+adc c	89
+adc d	8a
+adc e	8b
+adc h	8c
+adc l	8d
+adc [hl]	8e
+adc (5)	ce05
+adc HIGH(bc)	88
+adc LOW(hl)	8d
+adc HIGH(af)	8f
+adc -1	ceff
+adc 8	ce08
+adc $12	ce12
+adc $1234	ce34
+adc 0	ce00
+adc 1	ce01
+adc 2	ce02
+adc 3	ce03
+adc 4	ce04
+adc 5	ce05
+adc 6	ce06
+adc 7	ce07
+adc $08	ce08
+adc $10	ce10
+adc $18	ce18
+adc $20	ce20
+adc $28	ce28
+adc $30	ce30
+adc $38	ce38
+adc a, a	8f
+adc a, b	88
+adc a, c	89
+adc a, d	8a
+adc a, e	8b
+adc a, h	8c
+adc a, l	8d
+adc a, [hl]	8e
+adc a, (5)	ce05
+adc a, HIGH(bc)	88
+adc a, LOW(hl)	8d
+adc a, HIGH(af)	8f
+adc a, -1	ceff
+adc a, 8	ce08
+adc a, $12	ce12
+adc a, $1234	ce34
+adc a, 0	ce00
+adc a, 1	ce01
+adc a, 2	ce02
+adc a, 3	ce03
+adc a, 4	ce04
+adc a, 5	ce05
+adc a, 6	ce06
+adc a, 7	ce07
+adc a, $08	ce08
+adc a, $10	ce10
+adc a, $18	ce18
+adc a, $20	ce20
+adc a, $28	ce28
+adc a, $30	ce30
+adc a, $38	ce38
+adc HIGH(af), a	8f
+adc HIGH(af), b	88
+adc HIGH(af), c	89
+adc HIGH(af), d	8a
+adc HIGH(af), e	8b
+adc HIGH(af), h	8c
+adc HIGH(af), l	8d
+adc HIGH(af), [hl]	8e
+adc HIGH(af), (5)	ce05
+adc HIGH(af), HIGH(bc)	88
+adc HIGH(af), LOW(hl)	8d
+adc HIGH(af), HIGH(af)	8f
+adc HIGH(af), -1	ceff
+adc HIGH(af), 8	ce08
+adc HIGH(af), $12	ce12
+adc HIGH(af), $1234	ce34
+adc HIGH(af), 0	ce00
+adc HIGH(af), 1	ce01
+adc HIGH(af), 2	ce02
+adc HIGH(af), 3	ce03
+adc HIGH(af), 4	ce04
+adc HIGH(af), 5	ce05
+adc HIGH(af), 6	ce06
+adc HIGH(af), 7	ce07
+adc HIGH(af), $08	ce08
+adc HIGH(af), $10	ce10
+adc HIGH(af), $18	ce18
+adc HIGH(af), $20	ce20
+adc HIGH(af), $28	ce28
+adc HIGH(af), $30	ce30
+adc HIGH(af), $38	ce38
+add a	87
+add b	80
+add c	81
+add d	82
+add e	83
+add h	84
+add l	85
+add [hl]	86
+add (5)	c605
+add HIGH(bc)	80
+add LOW(hl)	85
+add HIGH(af)	87
+add -1	c6ff
+add 8	c608
+add $12	c612
+add $1234	c634
+add 0	c600
+add 1	c601
+add 2	c602
+add 3	c603
+add 4	c604
+add 5	c605
+add 6	c606
+add 7	c607
+add $08	c608
+add $10	c610
+add $18	c618
+add $20	c620
+add $28	c628
+add $30	c630
+add $38	c638
+add a, a	87
+add a, b	80
+add a, c	81
+add a, d	82
+add a, e	83
+add a, h	84
+add a, l	85
+add a, [hl]	86
+add a, (5)	c605
+add a, HIGH(bc)	80
+add a, LOW(hl)	85
+add a, HIGH(af)	87
+add a, -1	c6ff
+add a, 8	c608
+add a, $12	c612
+add a, $1234	c634
+add a, 0	c600
+add a, 1	c601
+add a, 2	c602
+add a, 3	c603
+add a, 4	c604
+add a, 5	c605
+add a, 6	c606
+add a, 7	c607
+add a, $08	c608
+add a, $10	c610
+add a, $18	c618
+add a, $20	c620
+add a, $28	c628
+add a, $30	c630
+add a, $38	c638
+add hl, bc	09
+add hl, de	19
+add hl, hl	29
+add hl, sp	39
+add sp, (5)	e805
+add sp, -1	e8ff
+add sp, 8	e808
+add sp, $12	e812
+add sp, $1234	e834
+add sp, 0	e800
+add sp, 1	e801
+add sp, 2	e802
+add sp, 3	e803
+add sp, 4	e804
+add sp, 5	e805
+add sp, 6	e806
+add sp, 7	e807
+add sp, $08	e808
+add sp, $10	e810
+add sp, $18	e818
+add sp, $20	e820
+add sp, $28	e828
+add sp, $30	e830
+add sp, $38	e838
+add HIGH(af), a	87
+add HIGH(af), b	80
+add HIGH(af), c	81
+add HIGH(af), d	82
+add HIGH(af), e	83
+add HIGH(af), h	84
+add HIGH(af), l	85
+add HIGH(af), [hl]	86
+add HIGH(af), (5)	c605
+add HIGH(af), HIGH(bc)	80
+add HIGH(af), LOW(hl)	85
+add HIGH(af), HIGH(af)	87
+add HIGH(af), -1	c6ff
+add HIGH(af), 8	c608
+add HIGH(af), $12	c612
+add HIGH(af), $1234	c634
+add HIGH(af), 0	c600
+add HIGH(af), 1	c601
+add HIGH(af), 2	c602
+add HIGH(af), 3	c603
+add HIGH(af), 4	c604
+add HIGH(af), 5	c605
+add HIGH(af), 6	c606
+add HIGH(af), 7	c607
+add HIGH(af), $08	c608
+add HIGH(af), $10	c610
+add HIGH(af), $18	c618
+add HIGH(af), $20	c620
+add HIGH(af), $28	c628
+add HIGH(af), $30	c630
+add HIGH(af), $38	c638
+and a	a7
+and b	a0
+and c	a1
+and d	a2
+and e	a3
+and h	a4
+and l	a5
+and [hl]	a6
+and (5)	e605
+and HIGH(bc)	a0
+and LOW(hl)	a5
+and HIGH(af)	a7
+and -1	e6ff
+and 8	e608
+and $12	e612
+and $1234	e634
+and 0	e600
+and 1	e601
+and 2	e602
+and 3	e603
+and 4	e604
+and 5	e605
+and 6	e606
+and 7	e607
+and $08	e608
+and $10	e610
+and $18	e618
+and $20	e620
+and $28	e628
+and $30	e630
+and $38	e638
+and a, a	a7
+and a, b	a0
+and a, c	a1
+and a, d	a2
+and a, e	a3
+and a, h	a4
+and a, l	a5
+and a, [hl]	a6
+and a, (5)	e605
+and a, HIGH(bc)	a0
+and a, LOW(hl)	a5
+and a, HIGH(af)	a7
+and a, -1	e6ff
+and a, 8	e608
+and a, $12	e612
+and a, $1234	e634
+and a, 0	e600
+and a, 1	e601
+and a, 2	e602
+and a, 3	e603
+and a, 4	e604
+and a, 5	e605
+and a, 6	e606
+and a, 7	e607
+and a, $08	e608
+and a, $10	e610
+and a, $18	e618
+and a, $20	e620
+and a, $28	e628
+and a, $30	e630
+and a, $38	e638
+and HIGH(af), a	a7
+and HIGH(af), b	a0
+and HIGH(af), c	a1
+and HIGH(af), d	a2
+and HIGH(af), e	a3
+and HIGH(af), h	a4
+and HIGH(af), l	a5
+and HIGH(af), [hl]	a6
+and HIGH(af), (5)	e605
+and HIGH(af), HIGH(bc)	a0
+and HIGH(af), LOW(hl)	a5
+and HIGH(af), HIGH(af)	a7
+and HIGH(af), -1	e6ff
+and HIGH(af), 8	e608
+and HIGH(af), $12	e612
+and HIGH(af), $1234	e634
+and HIGH(af), 0	e600
+and HIGH(af), 1	e601
+and HIGH(af), 2	e602
+and HIGH(af), 3	e603
+and HIGH(af), 4	e604
+and HIGH(af), 5	e605
+and HIGH(af), 6	e606
+and HIGH(af), 7	e607
+and HIGH(af), $08	e608
+and HIGH(af), $10	e610
+and HIGH(af), $18	e618
+and HIGH(af), $20	e620
+and HIGH(af), $28	e628
+and HIGH(af), $30	e630
+and HIGH(af), $38	e638
+bit (5), a	cb6f
+bit (5), b	cb68
+bit (5), c	cb69
+bit (5), d	cb6a
+bit (5), e	cb6b
+bit (5), h	cb6c
+bit (5), l	cb6d
+bit (5), [hl]	cb6e
+bit (5), HIGH(bc)	cb68
+bit (5), LOW(hl)	cb6d
+bit (5), HIGH(af)	cb6f
+bit 0, a	cb47
+bit 0, b	cb40
+bit 0, c	cb41
+bit 0, d	cb42
+bit 0, e	cb43
+bit 0, h	cb44
+bit 0, l	cb45
+bit 0, [hl]	cb46
+bit 0, HIGH(bc)	cb40
+bit 0, LOW(hl)	cb45
+bit 0, HIGH(af)	cb47
+bit 1, a	cb4f
+bit 1, b	cb48
+bit 1, c	cb49
+bit 1, d	cb4a
+bit 1, e	cb4b
+bit 1, h	cb4c
+bit 1, l	cb4d
+bit 1, [hl]	cb4e
+bit 1, HIGH(bc)	cb48
+bit 1, LOW(hl)	cb4d
+bit 1, HIGH(af)	cb4f
+bit 2, a	cb57
+bit 2, b	cb50
+bit 2, c	cb51
+bit 2, d	cb52
+bit 2, e	cb53
+bit 2, h	cb54
+bit 2, l	cb55
+bit 2, [hl]	cb56
+bit 2, HIGH(bc)	cb50
+bit 2, LOW(hl)	cb55
+bit 2, HIGH(af)	cb57
+bit 3, a	cb5f
+bit 3, b	cb58
+bit 3, c	cb59
+bit 3, d	cb5a
+bit 3, e	cb5b
+bit 3, h	cb5c
+bit 3, l	cb5d
+bit 3, [hl]	cb5e
+bit 3, HIGH(bc)	cb58
+bit 3, LOW(hl)	cb5d
+bit 3, HIGH(af)	cb5f
+bit 4, a	cb67
+bit 4, b	cb60
+bit 4, c	cb61
+bit 4, d	cb62
+bit 4, e	cb63
+bit 4, h	cb64
+bit 4, l	cb65
+bit 4, [hl]	cb66
+bit 4, HIGH(bc)	cb60
+bit 4, LOW(hl)	cb65
+bit 4, HIGH(af)	cb67
+bit 5, a	cb6f
+bit 5, b	cb68
+bit 5, c	cb69
+bit 5, d	cb6a
+bit 5, e	cb6b
+bit 5, h	cb6c
+bit 5, l	cb6d
+bit 5, [hl]	cb6e
+bit 5, HIGH(bc)	cb68
+bit 5, LOW(hl)	cb6d
+bit 5, HIGH(af)	cb6f
+bit 6, a	cb77
+bit 6, b	cb70
+bit 6, c	cb71
+bit 6, d	cb72
+bit 6, e	cb73
+bit 6, h	cb74
+bit 6, l	cb75
+bit 6, [hl]	cb76
+bit 6, HIGH(bc)	cb70
+bit 6, LOW(hl)	cb75
+bit 6, HIGH(af)	cb77
+bit 7, a	cb7f
+bit 7, b	cb78
+bit 7, c	cb79
+bit 7, d	cb7a
+bit 7, e	cb7b
+bit 7, h	cb7c
+bit 7, l	cb7d
+bit 7, [hl]	cb7e
+bit 7, HIGH(bc)	cb78
+bit 7, LOW(hl)	cb7d
+bit 7, HIGH(af)	cb7f
+call (5)	cd0500
+call -1	cdffff
+call 8	cd0800
+call $12	cd1200
+call $1234	cd3412
+call 0	cd0000
+call 1	cd0100
+call 2	cd0200
+call 3	cd0300
+call 4	cd0400
+call 5	cd0500
+call 6	cd0600
+call 7	cd0700
+call $08	cd0800
+call $10	cd1000
+call $18	cd1800
+call $20	cd2000
+call $28	cd2800
+call $30	cd3000
+call $38	cd3800
+call c, (5)	dc0500
+call c, -1	dcffff
+call c, 8	dc0800
+call c, $12	dc1200
+call c, $1234	dc3412
+call c, 0	dc0000
+call c, 1	dc0100
+call c, 2	dc0200
+call c, 3	dc0300
+call c, 4	dc0400
+call c, 5	dc0500
+call c, 6	dc0600
+call c, 7	dc0700
+call c, $08	dc0800
+call c, $10	dc1000
+call c, $18	dc1800
+call c, $20	dc2000
+call c, $28	dc2800
+call c, $30	dc3000
+call c, $38	dc3800
+call nz, (5)	c40500
+call nz, -1	c4ffff
+call nz, 8	c40800
+call nz, $12	c41200
+call nz, $1234	c43412
+call nz, 0	c40000
+call nz, 1	c40100
+call nz, 2	c40200
+call nz, 3	c40300
+call nz, 4	c40400
+call nz, 5	c40500
+call nz, 6	c40600
+call nz, 7	c40700
+call nz, $08	c40800
+call nz, $10	c41000
+call nz, $18	c41800
+call nz, $20	c42000
+call nz, $28	c42800
+call nz, $30	c43000
+call nz, $38	c43800
+call z, (5)	cc0500
+call z, -1	ccffff
+call z, 8	cc0800
+call z, $12	cc1200
+call z, $1234	cc3412
+call z, 0	cc0000
+call z, 1	cc0100
+call z, 2	cc0200
+call z, 3	cc0300
+call z, 4	cc0400
+call z, 5	cc0500
+call z, 6	cc0600
+call z, 7	cc0700
+call z, $08	cc0800
+call z, $10	cc1000
+call z, $18	cc1800
+call z, $20	cc2000
+call z, $28	cc2800
+call z, $30	cc3000
+call z, $38	cc3800
+call nc, (5)	d40500
+call nc, -1	d4ffff
+call nc, 8	d40800
+call nc, $12	d41200
+call nc, $1234	d43412
+call nc, 0	d40000
+call nc, 1	d40100
+call nc, 2	d40200
+call nc, 3	d40300
+call nc, 4	d40400
+call nc, 5	d40500
+call nc, 6	d40600
+call nc, 7	d40700
+call nc, $08	d40800
+call nc, $10	d41000
+call nc, $18	d41800
+call nc, $20	d42000
+call nc, $28	d42800
+call nc, $30	d43000
+call nc, $38	d43800
+call !nz, (5)	cc0500
+call !nz, -1	ccffff
+call !nz, 8	cc0800
+call !nz, $12	cc1200
+call !nz, $1234	cc3412
+call !nz, 0	cc0000
+call !nz, 1	cc0100
+call !nz, 2	cc0200
+call !nz, 3	cc0300
+call !nz, 4	cc0400
+call !nz, 5	cc0500
+call !nz, 6	cc0600
+call !nz, 7	cc0700
+call !nz, $08	cc0800
+call !nz, $10	cc1000
+call !nz, $18	cc1800
+call !nz, $20	cc2000
+call !nz, $28	cc2800
+call !nz, $30	cc3000
+call !nz, $38	cc3800
+call !z, (5)	c40500
+call !z, -1	c4ffff
+call !z, 8	c40800
+call !z, $12	c41200
+call !z, $1234	c43412
+call !z, 0	c40000
+call !z, 1	c40100
+call !z, 2	c40200
+call !z, 3	c40300
+call !z, 4	c40400
+call !z, 5	c40500
+call !z, 6	c40600
+call !z, 7	c40700
+call !z, $08	c40800
+call !z, $10	c41000
+call !z, $18	c41800
+call !z, $20	c42000
+call !z, $28	c42800
+call !z, $30	c43000
+call !z, $38	c43800
+call !nc, (5)	dc0500
+call !nc, -1	dcffff
+call !nc, 8	dc0800
+call !nc, $12	dc1200
+call !nc, $1234	dc3412
+call !nc, 0	dc0000
+call !nc, 1	dc0100
+call !nc, 2	dc0200
+call !nc, 3	dc0300
+call !nc, 4	dc0400
+call !nc, 5	dc0500
+call !nc, 6	dc0600
+call !nc, 7	dc0700
+call !nc, $08	dc0800
+call !nc, $10	dc1000
+call !nc, $18	dc1800
+call !nc, $20	dc2000
+call !nc, $28	dc2800
+call !nc, $30	dc3000
+call !nc, $38	dc3800
+call !c, (5)	d40500
+call !c, -1	d4ffff
+call !c, 8	d40800
+call !c, $12	d41200
+call !c, $1234	d43412
+call !c, 0	d40000
+call !c, 1	d40100
+call !c, 2	d40200
+call !c, 3	d40300
+call !c, 4	d40400
+call !c, 5	d40500
+call !c, 6	d40600
+call !c, 7	d40700
+call !c, $08	d40800
+call !c, $10	d41000
+call !c, $18	d41800
+call !c, $20	d42000
+call !c, $28	d42800
+call !c, $30	d43000
+call !c, $38	d43800
+call !!z, (5)	cc0500
+call !!z, -1	ccffff
+call !!z, 8	cc0800
+call !!z, $12	cc1200
+call !!z, $1234	cc3412
+call !!z, 0	cc0000
+call !!z, 1	cc0100
+call !!z, 2	cc0200
+call !!z, 3	cc0300
+call !!z, 4	cc0400
+call !!z, 5	cc0500
+call !!z, 6	cc0600
+call !!z, 7	cc0700
+call !!z, $08	cc0800
+call !!z, $10	cc1000
+call !!z, $18	cc1800
+call !!z, $20	cc2000
+call !!z, $28	cc2800
+call !!z, $30	cc3000
+call !!z, $38	cc3800
+ccf	3f
+cp a	bf
+cp b	b8
+cp c	b9
+cp d	ba
+cp e	bb
+cp h	bc
+cp l	bd
+cp [hl]	be
+cp (5)	fe05
+cp HIGH(bc)	b8
+cp LOW(hl)	bd
+cp HIGH(af)	bf
+cp -1	feff
+cp 8	fe08
+cp $12	fe12
+cp $1234	fe34
+cp 0	fe00
+cp 1	fe01
+cp 2	fe02
+cp 3	fe03
+cp 4	fe04
+cp 5	fe05
+cp 6	fe06
+cp 7	fe07
+cp $08	fe08
+cp $10	fe10
+cp $18	fe18
+cp $20	fe20
+cp $28	fe28
+cp $30	fe30
+cp $38	fe38
+cp a, a	bf
+cp a, b	b8
+cp a, c	b9
+cp a, d	ba
+cp a, e	bb
+cp a, h	bc
+cp a, l	bd
+cp a, [hl]	be
+cp a, (5)	fe05
+cp a, HIGH(bc)	b8
+cp a, LOW(hl)	bd
+cp a, HIGH(af)	bf
+cp a, -1	feff
+cp a, 8	fe08
+cp a, $12	fe12
+cp a, $1234	fe34
+cp a, 0	fe00
+cp a, 1	fe01
+cp a, 2	fe02
+cp a, 3	fe03
+cp a, 4	fe04
+cp a, 5	fe05
+cp a, 6	fe06
+cp a, 7	fe07
+cp a, $08	fe08
+cp a, $10	fe10
+cp a, $18	fe18
+cp a, $20	fe20
+cp a, $28	fe28
+cp a, $30	fe30
+cp a, $38	fe38
+cp HIGH(af), a	bf
+cp HIGH(af), b	b8
+cp HIGH(af), c	b9
+cp HIGH(af), d	ba
+cp HIGH(af), e	bb
+cp HIGH(af), h	bc
+cp HIGH(af), l	bd
+cp HIGH(af), [hl]	be
+cp HIGH(af), (5)	fe05
+cp HIGH(af), HIGH(bc)	b8
+cp HIGH(af), LOW(hl)	bd
+cp HIGH(af), HIGH(af)	bf
+cp HIGH(af), -1	feff
+cp HIGH(af), 8	fe08
+cp HIGH(af), $12	fe12
+cp HIGH(af), $1234	fe34
+cp HIGH(af), 0	fe00
+cp HIGH(af), 1	fe01
+cp HIGH(af), 2	fe02
+cp HIGH(af), 3	fe03
+cp HIGH(af), 4	fe04
+cp HIGH(af), 5	fe05
+cp HIGH(af), 6	fe06
+cp HIGH(af), 7	fe07
+cp HIGH(af), $08	fe08
+cp HIGH(af), $10	fe10
+cp HIGH(af), $18	fe18
+cp HIGH(af), $20	fe20
+cp HIGH(af), $28	fe28
+cp HIGH(af), $30	fe30
+cp HIGH(af), $38	fe38
+cpl	2f
+cpl a	2f
+cpl HIGH(af)	2f
+daa	27
+dec a	3d
+dec b	05
+dec c	0d
+dec d	15
+dec e	1d
+dec h	25
+dec l	2d
+dec bc	0b
+dec de	1b
+dec hl	2b
+dec sp	3b
+dec [hl]	35
+dec HIGH(bc)	05
+dec LOW(hl)	2d
+dec HIGH(af)	3d
+di	f3
+ei	fb
+halt	76
+inc a	3c
+inc b	04
+inc c	0c
+inc d	14
+inc e	1c
+inc h	24
+inc l	2c
+inc bc	03
+inc de	13
+inc hl	23
+inc sp	33
+inc [hl]	34
+inc HIGH(bc)	04
+inc LOW(hl)	2c
+inc HIGH(af)	3c
+jp hl	e9
+jp (5)	c30500
+jp -1	c3ffff
+jp 8	c30800
+jp $12	c31200
+jp $1234	c33412
+jp 0	c30000
+jp 1	c30100
+jp 2	c30200
+jp 3	c30300
+jp 4	c30400
+jp 5	c30500
+jp 6	c30600
+jp 7	c30700
+jp $08	c30800
+jp $10	c31000
+jp $18	c31800
+jp $20	c32000
+jp $28	c32800
+jp $30	c33000
+jp $38	c33800
+jp c, (5)	da0500
+jp c, -1	daffff
+jp c, 8	da0800
+jp c, $12	da1200
+jp c, $1234	da3412
+jp c, 0	da0000
+jp c, 1	da0100
+jp c, 2	da0200
+jp c, 3	da0300
+jp c, 4	da0400
+jp c, 5	da0500
+jp c, 6	da0600
+jp c, 7	da0700
+jp c, $08	da0800
+jp c, $10	da1000
+jp c, $18	da1800
+jp c, $20	da2000
+jp c, $28	da2800
+jp c, $30	da3000
+jp c, $38	da3800
+jp nz, (5)	c20500
+jp nz, -1	c2ffff
+jp nz, 8	c20800
+jp nz, $12	c21200
+jp nz, $1234	c23412
+jp nz, 0	c20000
+jp nz, 1	c20100
+jp nz, 2	c20200
+jp nz, 3	c20300
+jp nz, 4	c20400
+jp nz, 5	c20500
+jp nz, 6	c20600
+jp nz, 7	c20700
+jp nz, $08	c20800
+jp nz, $10	c21000
+jp nz, $18	c21800
+jp nz, $20	c22000
+jp nz, $28	c22800
+jp nz, $30	c23000
+jp nz, $38	c23800
+jp z, (5)	ca0500
+jp z, -1	caffff
+jp z, 8	ca0800
+jp z, $12	ca1200
+jp z, $1234	ca3412
+jp z, 0	ca0000
+jp z, 1	ca0100
+jp z, 2	ca0200
+jp z, 3	ca0300
+jp z, 4	ca0400
+jp z, 5	ca0500
+jp z, 6	ca0600
+jp z, 7	ca0700
+jp z, $08	ca0800
+jp z, $10	ca1000
+jp z, $18	ca1800
+jp z, $20	ca2000
+jp z, $28	ca2800
+jp z, $30	ca3000
+jp z, $38	ca3800
+jp nc, (5)	d20500
+jp nc, -1	d2ffff
+jp nc, 8	d20800
+jp nc, $12	d21200
+jp nc, $1234	d23412
+jp nc, 0	d20000
+jp nc, 1	d20100
+jp nc, 2	d20200
+jp nc, 3	d20300
+jp nc, 4	d20400
+jp nc, 5	d20500
+jp nc, 6	d20600
+jp nc, 7	d20700
+jp nc, $08	d20800
+jp nc, $10	d21000
+jp nc, $18	d21800
+jp nc, $20	d22000
+jp nc, $28	d22800
+jp nc, $30	d23000
+jp nc, $38	d23800
+jp !nz, (5)	ca0500
+jp !nz, -1	caffff
+jp !nz, 8	ca0800
+jp !nz, $12	ca1200
+jp !nz, $1234	ca3412
+jp !nz, 0	ca0000
+jp !nz, 1	ca0100
+jp !nz, 2	ca0200
+jp !nz, 3	ca0300
+jp !nz, 4	ca0400
+jp !nz, 5	ca0500
+jp !nz, 6	ca0600
+jp !nz, 7	ca0700
+jp !nz, $08	ca0800
+jp !nz, $10	ca1000
+jp !nz, $18	ca1800
+jp !nz, $20	ca2000
+jp !nz, $28	ca2800
+jp !nz, $30	ca3000
+jp !nz, $38	ca3800
+jp !z, (5)	c20500
+jp !z, -1	c2ffff
+jp !z, 8	c20800
+jp !z, $12	c21200
+jp !z, $1234	c23412
+jp !z, 0	c20000
+jp !z, 1	c20100
+jp !z, 2	c20200
+jp !z, 3	c20300
+jp !z, 4	c20400
+jp !z, 5	c20500
+jp !z, 6	c20600
+jp !z, 7	c20700
+jp !z, $08	c20800
+jp !z, $10	c21000
+jp !z, $18	c21800
+jp !z, $20	c22000
+jp !z, $28	c22800
+jp !z, $30	c23000
+jp !z, $38	c23800
+jp !nc, (5)	da0500
+jp !nc, -1	daffff
+jp !nc, 8	da0800
+jp !nc, $12	da1200
+jp !nc, $1234	da3412
+jp !nc, 0	da0000
+jp !nc, 1	da0100
+jp !nc, 2	da0200
+jp !nc, 3	da0300
+jp !nc, 4	da0400
+jp !nc, 5	da0500
+jp !nc, 6	da0600
+jp !nc, 7	da0700
+jp !nc, $08	da0800
+jp !nc, $10	da1000
+jp !nc, $18	da1800
+jp !nc, $20	da2000
+jp !nc, $28	da2800
+jp !nc, $30	da3000
+jp !nc, $38	da3800
+jp !c, (5)	d20500
+jp !c, -1	d2ffff
+jp !c, 8	d20800
+jp !c, $12	d21200
+jp !c, $1234	d23412
+jp !c, 0	d20000
+jp !c, 1	d20100
+jp !c, 2	d20200
+jp !c, 3	d20300
+jp !c, 4	d20400
+jp !c, 5	d20500
+jp !c, 6	d20600
+jp !c, 7	d20700
+jp !c, $08	d20800
+jp !c, $10	d21000
+jp !c, $18	d21800
+jp !c, $20	d22000
+jp !c, $28	d22800
+jp !c, $30	d23000
+jp !c, $38	d23800
+jp !!z, (5)	ca0500
+jp !!z, -1	caffff
+jp !!z, 8	ca0800
+jp !!z, $12	ca1200
+jp !!z, $1234	ca3412
+jp !!z, 0	ca0000
+jp !!z, 1	ca0100
+jp !!z, 2	ca0200
+jp !!z, 3	ca0300
+jp !!z, 4	ca0400
+jp !!z, 5	ca0500
+jp !!z, 6	ca0600
+jp !!z, 7	ca0700
+jp !!z, $08	ca0800
+jp !!z, $10	ca1000
+jp !!z, $18	ca1800
+jp !!z, $20	ca2000
+jp !!z, $28	ca2800
+jp !!z, $30	ca3000
+jp !!z, $38	ca3800
+jr @+4	1802
+jr @-4	18fa
+jr c, @+4	3802
+jr c, @-4	38fa
+jr nz, @+4	2002
+jr nz, @-4	20fa
+jr z, @+4	2802
+jr z, @-4	28fa
+jr nc, @+4	3002
+jr nc, @-4	30fa
+jr !nz, @+4	2802
+jr !nz, @-4	28fa
+jr !z, @+4	2002
+jr !z, @-4	20fa
+jr !nc, @+4	3802
+jr !nc, @-4	38fa
+jr !c, @+4	3002
+jr !c, @-4	30fa
+jr !!z, @+4	2802
+jr !!z, @-4	28fa
+ld a, a	7f
+ld a, b	78
+ld a, c	79
+ld a, d	7a
+ld a, e	7b
+ld a, h	7c
+ld a, l	7d
+ld a, [hl]	7e
+ld a, [hli]	2a
+ld a, [hld]	3a
+ld a, [hl+]	2a
+ld a, [hl-]	3a
+ld a, [bc]	0a
+ld a, [de]	1a
+ld a, [$ff00+c]	f2
+ld a, [$ff44]	fa44ff
+ld a, [$1234]	fa3412
+ld a, [5]	fa0500
+ld a, (5)	3e05
+ld a, HIGH(bc)	78
+ld a, LOW(hl)	7d
+ld a, HIGH(af)	7f
+ld a, -1	3eff
+ld a, 8	3e08
+ld a, $12	3e12
+ld a, $1234	3e34
+ld a, 0	3e00
+ld a, 1	3e01
+ld a, 2	3e02
+ld a, 3	3e03
+ld a, 4	3e04
+ld a, 5	3e05
+ld a, 6	3e06
+ld a, 7	3e07
+ld a, $08	3e08
+ld a, $10	3e10
+ld a, $18	3e18
+ld a, $20	3e20
+ld a, $28	3e28
+ld a, $30	3e30
+ld a, $38	3e38
+ld b, a	47
+ld b, b	40
+ld b, c	41
+ld b, d	42
+ld b, e	43
+ld b, h	44
+ld b, l	45
+ld b, [hl]	46
+ld b, (5)	0605
+ld b, HIGH(bc)	40
+ld b, LOW(hl)	45
+ld b, HIGH(af)	47
+ld b, -1	06ff
+ld b, 8	0608
+ld b, $12	0612
+ld b, $1234	0634
+ld b, 0	0600
+ld b, 1	0601
+ld b, 2	0602
+ld b, 3	0603
+ld b, 4	0604
+ld b, 5	0605
+ld b, 6	0606
+ld b, 7	0607
+ld b, $08	0608
+ld b, $10	0610
+ld b, $18	0618
+ld b, $20	0620
+ld b, $28	0628
+ld b, $30	0630
+ld b, $38	0638
+ld c, a	4f
+ld c, b	48
+ld c, c	49
+ld c, d	4a
+ld c, e	4b
+ld c, h	4c
+ld c, l	4d
+ld c, [hl]	4e
+ld c, (5)	0e05
+ld c, HIGH(bc)	48
+ld c, LOW(hl)	4d
+ld c, HIGH(af)	4f
+ld c, -1	0eff
+ld c, 8	0e08
+ld c, $12	0e12
+ld c, $1234	0e34
+ld c, 0	0e00
+ld c, 1	0e01
+ld c, 2	0e02
+ld c, 3	0e03
+ld c, 4	0e04
+ld c, 5	0e05
+ld c, 6	0e06
+ld c, 7	0e07
+ld c, $08	0e08
+ld c, $10	0e10
+ld c, $18	0e18
+ld c, $20	0e20
+ld c, $28	0e28
+ld c, $30	0e30
+ld c, $38	0e38
+ld d, a	57
+ld d, b	50
+ld d, c	51
+ld d, d	52
+ld d, e	53
+ld d, h	54
+ld d, l	55
+ld d, [hl]	56
+ld d, (5)	1605
+ld d, HIGH(bc)	50
+ld d, LOW(hl)	55
+ld d, HIGH(af)	57
+ld d, -1	16ff
+ld d, 8	1608
+ld d, $12	1612
+ld d, $1234	1634
+ld d, 0	1600
+ld d, 1	1601
+ld d, 2	1602
+ld d, 3	1603
+ld d, 4	1604
+ld d, 5	1605
+ld d, 6	1606
+ld d, 7	1607
+ld d, $08	1608
+ld d, $10	1610
+ld d, $18	1618
+ld d, $20	1620
+ld d, $28	1628
+ld d, $30	1630
+ld d, $38	1638
+ld e, a	5f
+ld e, b	58
+ld e, c	59
+ld e, d	5a
+ld e, e	5b
+ld e, h	5c
+ld e, l	5d
+ld e, [hl]	5e
+ld e, (5)	1e05
+ld e, HIGH(bc)	58
+ld e, LOW(hl)	5d
+ld e, HIGH(af)	5f
+ld e, -1	1eff
+ld e, 8	1e08
+ld e, $12	1e12
+ld e, $1234	1e34
+ld e, 0	1e00
+ld e, 1	1e01
+ld e, 2	1e02
+ld e, 3	1e03
+ld e, 4	1e04
+ld e, 5	1e05
+ld e, 6	1e06
+ld e, 7	1e07
+ld e, $08	1e08
+ld e, $10	1e10
+ld e, $18	1e18
+ld e, $20	1e20
+ld e, $28	1e28
+ld e, $30	1e30
+ld e, $38	1e38
+ld h, a	67
+ld h, b	60
+ld h, c	61
+ld h, d	62
+ld h, e	63
+ld h, h	64
+ld h, l	65
+ld h, [hl]	66
+ld h, (5)	2605
+ld h, HIGH(bc)	60
+ld h, LOW(hl)	65
+ld h, HIGH(af)	67
+ld h, -1	26ff
+ld h, 8	2608
+ld h, $12	2612
+ld h, $1234	2634
+ld h, 0	2600
+ld h, 1	2601
+ld h, 2	2602
+ld h, 3	2603
+ld h, 4	2604
+ld h, 5	2605
+ld h, 6	2606
+ld h, 7	2607
+ld h, $08	2608
+ld h, $10	2610
+ld h, $18	2618
+ld h, $20	2620
+ld h, $28	2628
+ld h, $30	2630
+ld h, $38	2638
+ld l, a	6f
+ld l, b	68
+ld l, c	69
+ld l, d	6a
+ld l, e	6b
+ld l, h	6c
+ld l, l	6d
+ld l, [hl]	6e
+ld l, (5)	2e05
+ld l, HIGH(bc)	68
+ld l, LOW(hl)	6d
+ld l, HIGH(af)	6f
+ld l, -1	2eff
+ld l, 8	2e08
+ld l, $12	2e12
+ld l, $1234	2e34
+ld l, 0	2e00
+ld l, 1	2e01
+ld l, 2	2e02
+ld l, 3	2e03
+ld l, 4	2e04
+ld l, 5	2e05
+ld l, 6	2e06
+ld l, 7	2e07
+ld l, $08	2e08
+ld l, $10	2e10
+ld l, $18	2e18
+ld l, $20	2e20
+ld l, $28	2e28
+ld l, $30	2e30
+ld l, $38	2e38
+ld bc, (5)	010500
+ld bc, -1	01ffff
+ld bc, 8	010800
+ld bc, $12	011200
+ld bc, $1234	013412
+ld bc, 0	010000
+ld bc, 1	010100
+ld bc, 2	010200
+ld bc, 3	010300
+ld bc, 4	010400
+ld bc, 5	010500
+ld bc, 6	010600
+ld bc, 7	010700
+ld bc, $08	010800
+ld bc, $10	011000
+ld bc, $18	011800
+ld bc, $20	012000
+ld bc, $28	012800
+ld bc, $30	013000
+ld bc, $38	013800
+ld de, (5)	110500
+ld de, -1	11ffff
+ld de, 8	110800
+ld de, $12	111200
+ld de, $1234	113412
+ld de, 0	110000
+ld de, 1	110100
+ld de, 2	110200
+ld de, 3	110300
+ld de, 4	110400
+ld de, 5	110500
+ld de, 6	110600
+ld de, 7	110700
+ld de, $08	110800
+ld de, $10	111000
+ld de, $18	111800
+ld de, $20	112000
+ld de, $28	112800
+ld de, $30	113000
+ld de, $38	113800
+ld hl, sp+5	f805
+ld hl, sp-3	f8fd
+ld hl, (5)	210500
+ld hl, -1	21ffff
+ld hl, 8	210800
+ld hl, $12	211200
+ld hl, $1234	213412
+ld hl, 0	210000
+ld hl, 1	210100
+ld hl, 2	210200
+ld hl, 3	210300
+ld hl, 4	210400
+ld hl, 5	210500
+ld hl, 6	210600
+ld hl, 7	210700
+ld hl, $08	210800
+ld hl, $10	211000
+ld hl, $18	211800
+ld hl, $20	212000
+ld hl, $28	212800
+ld hl, $30	213000
+ld hl, $38	213800
+ld sp, hl	f9
+ld sp, (5)	310500
+ld sp, -1	31ffff
+ld sp, 8	310800
+ld sp, $12	311200
+ld sp, $1234	313412
+ld sp, 0	310000
+ld sp, 1	310100
+ld sp, 2	310200
+ld sp, 3	310300
+ld sp, 4	310400
+ld sp, 5	310500
+ld sp, 6	310600
+ld sp, 7	310700
+ld sp, $08	310800
+ld sp, $10	311000
+ld sp, $18	311800
+ld sp, $20	312000
+ld sp, $28	312800
+ld sp, $30	313000
+ld sp, $38	313800
+ld [hl], a	77
+ld [hl], b	70
+ld [hl], c	71
+ld [hl], d	72
+ld [hl], e	73
+ld [hl], h	74
+ld [hl], l	75
+ld [hl], (5)	3605
+ld [hl], HIGH(bc)	70
+ld [hl], LOW(hl)	75
+ld [hl], HIGH(af)	77
+ld [hl], -1	36ff
+ld [hl], 8	3608
+ld [hl], $12	3612
+ld [hl], $1234	3634
+ld [hl], 0	3600
+ld [hl], 1	3601
+ld [hl], 2	3602
+ld [hl], 3	3603
+ld [hl], 4	3604
+ld [hl], 5	3605
+ld [hl], 6	3606
+ld [hl], 7	3607
+ld [hl], $08	3608
+ld [hl], $10	3610
+ld [hl], $18	3618
+ld [hl], $20	3620
+ld [hl], $28	3628
+ld [hl], $30	3630
+ld [hl], $38	3638
+ld [hli], a	22
+ld [hli], HIGH(af)	22
+ld [hld], a	32
+ld [hld], HIGH(af)	32
+ld [hl+], a	22
+ld [hl+], HIGH(af)	22
+ld [hl-], a	32
+ld [hl-], HIGH(af)	32
+ld [bc], a	02
+ld [bc], HIGH(af)	02
+ld [de], a	12
+ld [de], HIGH(af)	12
+ld [$ff00+c], a	e2
+ld [$ff00+c], HIGH(af)	e2
+ld [$ff44], a	ea44ff
+ld [$ff44], sp	0844ff
+ld [$ff44], HIGH(af)	ea44ff
+ld [$1234], a	ea3412
+ld [$1234], sp	083412
+ld [$1234], HIGH(af)	ea3412
+ld [5], a	ea0500
+ld [5], sp	080500
+ld [5], HIGH(af)	ea0500
+ld HIGH(bc), a	47
+ld HIGH(bc), b	40
+ld HIGH(bc), c	41
+ld HIGH(bc), d	42
+ld HIGH(bc), e	43
+ld HIGH(bc), h	44
+ld HIGH(bc), l	45
+ld HIGH(bc), [hl]	46
+ld HIGH(bc), (5)	0605
+ld HIGH(bc), HIGH(bc)	40
+ld HIGH(bc), LOW(hl)	45
+ld HIGH(bc), HIGH(af)	47
+ld HIGH(bc), -1	06ff
+ld HIGH(bc), 8	0608
+ld HIGH(bc), $12	0612
+ld HIGH(bc), $1234	0634
+ld HIGH(bc), 0	0600
+ld HIGH(bc), 1	0601
+ld HIGH(bc), 2	0602
+ld HIGH(bc), 3	0603
+ld HIGH(bc), 4	0604
+ld HIGH(bc), 5	0605
+ld HIGH(bc), 6	0606
+ld HIGH(bc), 7	0607
+ld HIGH(bc), $08	0608
+ld HIGH(bc), $10	0610
+ld HIGH(bc), $18	0618
+ld HIGH(bc), $20	0620
+ld HIGH(bc), $28	0628
+ld HIGH(bc), $30	0630
+ld HIGH(bc), $38	0638
+ld LOW(hl), a	6f
+ld LOW(hl), b	68
+ld LOW(hl), c	69
+ld LOW(hl), d	6a
+ld LOW(hl), e	6b
+ld LOW(hl), h	6c
+ld LOW(hl), l	6d
+ld LOW(hl), [hl]	6e
+ld LOW(hl), (5)	2e05
+ld LOW(hl), HIGH(bc)	68
+ld LOW(hl), LOW(hl)	6d
+ld LOW(hl), HIGH(af)	6f
+ld LOW(hl), -1	2eff
+ld LOW(hl), 8	2e08
+ld LOW(hl), $12	2e12
+ld LOW(hl), $1234	2e34
+ld LOW(hl), 0	2e00
+ld LOW(hl), 1	2e01
+ld LOW(hl), 2	2e02
+ld LOW(hl), 3	2e03
+ld LOW(hl), 4	2e04
+ld LOW(hl), 5	2e05
+ld LOW(hl), 6	2e06
+ld LOW(hl), 7	2e07
+ld LOW(hl), $08	2e08
+ld LOW(hl), $10	2e10
+ld LOW(hl), $18	2e18
+ld LOW(hl), $20	2e20
+ld LOW(hl), $28	2e28
+ld LOW(hl), $30	2e30
+ld LOW(hl), $38	2e38
+ld HIGH(af), a	7f
+ld HIGH(af), b	78
+ld HIGH(af), c	79
+ld HIGH(af), d	7a
+ld HIGH(af), e	7b
+ld HIGH(af), h	7c
+ld HIGH(af), l	7d
+ld HIGH(af), [hl]	7e
+ld HIGH(af), [hli]	2a
+ld HIGH(af), [hld]	3a
+ld HIGH(af), [hl+]	2a
+ld HIGH(af), [hl-]	3a
+ld HIGH(af), [bc]	0a
+ld HIGH(af), [de]	1a
+ld HIGH(af), [$ff00+c]	f2
+ld HIGH(af), [$ff44]	fa44ff
+ld HIGH(af), [$1234]	fa3412
+ld HIGH(af), [5]	fa0500
+ld HIGH(af), (5)	3e05
+ld HIGH(af), HIGH(bc)	78
+ld HIGH(af), LOW(hl)	7d
+ld HIGH(af), HIGH(af)	7f
+ld HIGH(af), -1	3eff
+ld HIGH(af), 8	3e08
+ld HIGH(af), $12	3e12
+ld HIGH(af), $1234	3e34
+ld HIGH(af), 0	3e00
+ld HIGH(af), 1	3e01
+ld HIGH(af), 2	3e02
+ld HIGH(af), 3	3e03
+ld HIGH(af), 4	3e04
+ld HIGH(af), 5	3e05
+ld HIGH(af), 6	3e06
+ld HIGH(af), 7	3e07
+ld HIGH(af), $08	3e08
+ld HIGH(af), $10	3e10
+ld HIGH(af), $18	3e18
+ld HIGH(af), $20	3e20
+ld HIGH(af), $28	3e28
+ld HIGH(af), $30	3e30
+ld HIGH(af), $38	3e38
+ldd a, [hl]	3a
+ldd [hl], a	32
+ldd [hl], HIGH(af)	32
+ldd HIGH(af), [hl]	3a
+ldh a, [c]	f2
+ldh a, [$ff00+c]	f2
+ldh a, [$ff44]	f044
+ldh [c], a	e2
+ldh [c], HIGH(af)	e2
+ldh [$ff00+c], a	e2
+ldh [$ff00+c], HIGH(af)	e2
+ldh [$ff44], a	e044
+ldh [$ff44], HIGH(af)	e044
+ldh HIGH(af), [c]	f2
+ldh HIGH(af), [$ff00+c]	f2
+ldh HIGH(af), [$ff44]	f044
+ldi a, [hl]	2a
+ldi [hl], a	22
+ldi [hl], HIGH(af)	22
+ldi HIGH(af), [hl]	2a
+nop	00
+or a	b7
+or b	b0
+or c	b1
+or d	b2
+or e	b3
+or h	b4
+or l	b5
+or [hl]	b6
+or (5)	f605
+or HIGH(bc)	b0
+or LOW(hl)	b5
+or HIGH(af)	b7
+or -1	f6ff
+or 8	f608
+or $12	f612
+or $1234	f634
+or 0	f600
+or 1	f601
+or 2	f602
+or 3	f603
+or 4	f604
+or 5	f605
+or 6	f606
+or 7	f607
+or $08	f608
+or $10	f610
+or $18	f618
+or $20	f620
+or $28	f628
+or $30	f630
+or $38	f638
+or a, a	b7
+or a, b	b0
+or a, c	b1
+or a, d	b2
+or a, e	b3
+or a, h	b4
+or a, l	b5
+or a, [hl]	b6
+or a, (5)	f605
+or a, HIGH(bc)	b0
+or a, LOW(hl)	b5
+or a, HIGH(af)	b7
+or a, -1	f6ff
+or a, 8	f608
+or a, $12	f612
+or a, $1234	f634
+or a, 0	f600
+or a, 1	f601
+or a, 2	f602
+or a, 3	f603
+or a, 4	f604
+or a, 5	f605
+or a, 6	f606
+or a, 7	f607
+or a, $08	f608
+or a, $10	f610
+or a, $18	f618
+or a, $20	f620
+or a, $28	f628
+or a, $30	f630
+or a, $38	f638
+or HIGH(af), a	b7
+or HIGH(af), b	b0
+or HIGH(af), c	b1
+or HIGH(af), d	b2
+or HIGH(af), e	b3
+or HIGH(af), h	b4
+or HIGH(af), l	b5
+or HIGH(af), [hl]	b6
+or HIGH(af), (5)	f605
+or HIGH(af), HIGH(bc)	b0
+or HIGH(af), LOW(hl)	b5
+or HIGH(af), HIGH(af)	b7
+or HIGH(af), -1	f6ff
+or HIGH(af), 8	f608
+or HIGH(af), $12	f612
+or HIGH(af), $1234	f634
+or HIGH(af), 0	f600
+or HIGH(af), 1	f601
+or HIGH(af), 2	f602
+or HIGH(af), 3	f603
+or HIGH(af), 4	f604
+or HIGH(af), 5	f605
+or HIGH(af), 6	f606
+or HIGH(af), 7	f607
+or HIGH(af), $08	f608
+or HIGH(af), $10	f610
+or HIGH(af), $18	f618
+or HIGH(af), $20	f620
+or HIGH(af), $28	f628
+or HIGH(af), $30	f630
+or HIGH(af), $38	f638
+pop af	f1
+pop bc	c1
+pop de	d1
+pop hl	e1
+push af	f5
+push bc	c5
+push de	d5
+push hl	e5
+res (5), a	cbaf
+res (5), b	cba8
+res (5), c	cba9
+res (5), d	cbaa
+res (5), e	cbab
+res (5), h	cbac
+res (5), l	cbad
+res (5), [hl]	cbae
+res (5), HIGH(bc)	cba8
+res (5), LOW(hl)	cbad
+res (5), HIGH(af)	cbaf
+res 0, a	cb87
+res 0, b	cb80
+res 0, c	cb81
+res 0, d	cb82
+res 0, e	cb83
+res 0, h	cb84
+res 0, l	cb85
+res 0, [hl]	cb86
+res 0, HIGH(bc)	cb80
+res 0, LOW(hl)	cb85
+res 0, HIGH(af)	cb87
+res 1, a	cb8f
+res 1, b	cb88
+res 1, c	cb89
+res 1, d	cb8a
+res 1, e	cb8b
+res 1, h	cb8c
+res 1, l	cb8d
+res 1, [hl]	cb8e
+res 1, HIGH(bc)	cb88
+res 1, LOW(hl)	cb8d
+res 1, HIGH(af)	cb8f
+res 2, a	cb97
+res 2, b	cb90
+res 2, c	cb91
+res 2, d	cb92
+res 2, e	cb93
+res 2, h	cb94
+res 2, l	cb95
+res 2, [hl]	cb96
+res 2, HIGH(bc)	cb90
+res 2, LOW(hl)	cb95
+res 2, HIGH(af)	cb97
+res 3, a	cb9f
+res 3, b	cb98
+res 3, c	cb99
+res 3, d	cb9a
+res 3, e	cb9b
+res 3, h	cb9c
+res 3, l	cb9d
+res 3, [hl]	cb9e
+res 3, HIGH(bc)	cb98
+res 3, LOW(hl)	cb9d
+res 3, HIGH(af)	cb9f
+res 4, a	cba7
+res 4, b	cba0
+res 4, c	cba1
+res 4, d	cba2
+res 4, e	cba3
+res 4, h	cba4
+res 4, l	cba5
+res 4, [hl]	cba6
+res 4, HIGH(bc)	cba0
+res 4, LOW(hl)	cba5
+res 4, HIGH(af)	cba7
+res 5, a	cbaf
+res 5, b	cba8
+res 5, c	cba9
+res 5, d	cbaa
+res 5, e	cbab
+res 5, h	cbac
+res 5, l	cbad
+res 5, [hl]	cbae
+res 5, HIGH(bc)	cba8
+res 5, LOW(hl)	cbad
+res 5, HIGH(af)	cbaf
+res 6, a	cbb7
+res 6, b	cbb0
+res 6, c	cbb1
+res 6, d	cbb2
+res 6, e	cbb3
+res 6, h	cbb4
+res 6, l	cbb5
+res 6, [hl]	cbb6
+res 6, HIGH(bc)	cbb0
+res 6, LOW(hl)	cbb5
+res 6, HIGH(af)	cbb7
+res 7, a	cbbf
+res 7, b	cbb8
+res 7, c	cbb9
+res 7, d	cbba
+res 7, e	cbbb
+res 7, h	cbbc
+res 7, l	cbbd
+res 7, [hl]	cbbe
+res 7, HIGH(bc)	cbb8
+res 7, LOW(hl)	cbbd
+res 7, HIGH(af)	cbbf
+ret	c9
+ret c	d8
+ret nz	c0
+ret z	c8
+ret nc	d0
+ret !nz	c8
+ret !z	c0
+ret !nc	d8
+ret !c	d0
+ret !!z	c8
+reti	d9
+rl a	cb17
+rl b	cb10
+rl c	cb11
+rl d	cb12
+rl e	cb13
+rl h	cb14
+rl l	cb15
+rl [hl]	cb16
+rl HIGH(bc)	cb10
+rl LOW(hl)	cb15
+rl HIGH(af)	cb17
+rla	17
+rlc a	cb07
+rlc b	cb00
+rlc c	cb01
+rlc d	cb02
+rlc e	cb03
+rlc h	cb04
+rlc l	cb05
+rlc [hl]	cb06
+rlc HIGH(bc)	cb00
+rlc LOW(hl)	cb05
+rlc HIGH(af)	cb07
+rlca	07
+rr a	cb1f
+rr b	cb18
+rr c	cb19
+rr d	cb1a
+rr e	cb1b
+rr h	cb1c
+rr l	cb1d
+rr [hl]	cb1e
+rr HIGH(bc)	cb18
+rr LOW(hl)	cb1d
+rr HIGH(af)	cb1f
+rra	1f
+rrc a	cb0f
+rrc b	cb08
+rrc c	cb09
+rrc d	cb0a
+rrc e	cb0b
+rrc h	cb0c
+rrc l	cb0d
+rrc [hl]	cb0e
+rrc HIGH(bc)	cb08
+rrc LOW(hl)	cb0d
+rrc HIGH(af)	cb0f
+rrca	0f
+rst 8	cf
+rst 0	c7
+rst $08	cf
+rst $10	d7
+rst $18	df
+rst $20	e7
+rst $28	ef
+rst $30	f7
+rst $38	ff
+sbc a	9f
+sbc b	98
+sbc c	99
+sbc d	9a
+sbc e	9b
+sbc h	9c
+sbc l	9d
+sbc [hl]	9e
+sbc (5)	de05
+sbc HIGH(bc)	98
+sbc LOW(hl)	9d
+sbc HIGH(af)	9f
+sbc -1	deff
+sbc 8	de08
+sbc $12	de12
+sbc $1234	de34
+sbc 0	de00
+sbc 1	de01
+sbc 2	de02
+sbc 3	de03
+sbc 4	de04
+sbc 5	de05
+sbc 6	de06
+sbc 7	de07
+sbc $08	de08
+sbc $10	de10
+sbc $18	de18
+sbc $20	de20
+sbc $28	de28
+sbc $30	de30
+sbc $38	de38
+sbc a, a	9f
+sbc a, b	98
+sbc a, c	99
+sbc a, d	9a
+sbc a, e	9b
+sbc a, h	9c
+sbc a, l	9d
+sbc a, [hl]	9e
+sbc a, (5)	de05
+sbc a, HIGH(bc)	98
+sbc a, LOW(hl)	9d
+sbc a, HIGH(af)	9f
+sbc a, -1	deff
+sbc a, 8	de08
+sbc a, $12	de12
+sbc a, $1234	de34
+sbc a, 0	de00
+sbc a, 1	de01
+sbc a, 2	de02
+sbc a, 3	de03
+sbc a, 4	de04
+sbc a, 5	de05
+sbc a, 6	de06
+sbc a, 7	de07
+sbc a, $08	de08
+sbc a, $10	de10
+sbc a, $18	de18
+sbc a, $20	de20
+sbc a, $28	de28
+sbc a, $30	de30
+sbc a, $38	de38
+sbc HIGH(af), a	9f
+sbc HIGH(af), b	98
+sbc HIGH(af), c	99
+sbc HIGH(af), d	9a
+sbc HIGH(af), e	9b
+sbc HIGH(af), h	9c
+sbc HIGH(af), l	9d
+sbc HIGH(af), [hl]	9e
+sbc HIGH(af), (5)	de05
+sbc HIGH(af), HIGH(bc)	98
+sbc HIGH(af), LOW(hl)	9d
+sbc HIGH(af), HIGH(af)	9f
+sbc HIGH(af), -1	deff
+sbc HIGH(af), 8	de08
+sbc HIGH(af), $12	de12
+sbc HIGH(af), $1234	de34
+sbc HIGH(af), 0	de00
+sbc HIGH(af), 1	de01
+sbc HIGH(af), 2	de02
+sbc HIGH(af), 3	de03
+sbc HIGH(af), 4	de04
+sbc HIGH(af), 5	de05
+sbc HIGH(af), 6	de06
+sbc HIGH(af), 7	de07
+sbc HIGH(af), $08	de08
+sbc HIGH(af), $10	de10
+sbc HIGH(af), $18	de18
+sbc HIGH(af), $20	de20
+sbc HIGH(af), $28	de28
+sbc HIGH(af), $30	de30
+sbc HIGH(af), $38	de38
+scf	37
+set (5), a	cbef
+set (5), b	cbe8
+set (5), c	cbe9
+set (5), d	cbea
+set (5), e	cbeb
+set (5), h	cbec
+set (5), l	cbed
+set (5), [hl]	cbee
+set (5), HIGH(bc)	cbe8
+set (5), LOW(hl)	cbed
+set (5), HIGH(af)	cbef
+set 0, a	cbc7
+set 0, b	cbc0
+set 0, c	cbc1
+set 0, d	cbc2
+set 0, e	cbc3
+set 0, h	cbc4
+set 0, l	cbc5
+set 0, [hl]	cbc6
+set 0, HIGH(bc)	cbc0
+set 0, LOW(hl)	cbc5
+set 0, HIGH(af)	cbc7
+set 1, a	cbcf
+set 1, b	cbc8
+set 1, c	cbc9
+set 1, d	cbca
+set 1, e	cbcb
+set 1, h	cbcc
+set 1, l	cbcd
+set 1, [hl]	cbce
+set 1, HIGH(bc)	cbc8
+set 1, LOW(hl)	cbcd
+set 1, HIGH(af)	cbcf
+set 2, a	cbd7
+set 2, b	cbd0
+set 2, c	cbd1
+set 2, d	cbd2
+set 2, e	cbd3
+set 2, h	cbd4
+set 2, l	cbd5
+set 2, [hl]	cbd6
+set 2, HIGH(bc)	cbd0
+set 2, LOW(hl)	cbd5
+set 2, HIGH(af)	cbd7
+set 3, a	cbdf
+set 3, b	cbd8
+set 3, c	cbd9
+set 3, d	cbda
+set 3, e	cbdb
+set 3, h	cbdc
+set 3, l	cbdd
+set 3, [hl]	cbde
+set 3, HIGH(bc)	cbd8
+set 3, LOW(hl)	cbdd
+set 3, HIGH(af)	cbdf
+set 4, a	cbe7
+set 4, b	cbe0
+set 4, c	cbe1
+set 4, d	cbe2
+set 4, e	cbe3
+set 4, h	cbe4
+set 4, l	cbe5
+set 4, [hl]	cbe6
+set 4, HIGH(bc)	cbe0
+set 4, LOW(hl)	cbe5
+set 4, HIGH(af)	cbe7
+set 5, a	cbef
+set 5, b	cbe8
+set 5, c	cbe9
+set 5, d	cbea
+set 5, e	cbeb
+set 5, h	cbec
+set 5, l	cbed
+set 5, [hl]	cbee
+set 5, HIGH(bc)	cbe8
+set 5, LOW(hl)	cbed
+set 5, HIGH(af)	cbef
+set 6, a	cbf7
+set 6, b	cbf0
+set 6, c	cbf1
+set 6, d	cbf2
+set 6, e	cbf3
+set 6, h	cbf4
+set 6, l	cbf5
+set 6, [hl]	cbf6
+set 6, HIGH(bc)	cbf0
+set 6, LOW(hl)	cbf5
+set 6, HIGH(af)	cbf7
+set 7, a	cbff
+set 7, b	cbf8
+set 7, c	cbf9
+set 7, d	cbfa
+set 7, e	cbfb
+set 7, h	cbfc
+set 7, l	cbfd
+set 7, [hl]	cbfe
+set 7, HIGH(bc)	cbf8
+set 7, LOW(hl)	cbfd
+set 7, HIGH(af)	cbff
+sla a	cb27
+sla b	cb20
+sla c	cb21
+sla d	cb22
+sla e	cb23
+sla h	cb24
+sla l	cb25
+sla [hl]	cb26
+sla HIGH(bc)	cb20
+sla LOW(hl)	cb25
+sla HIGH(af)	cb27
+sra a	cb2f
+sra b	cb28
+sra c	cb29
+sra d	cb2a
+sra e	cb2b
+sra h	cb2c
+sra l	cb2d
+sra [hl]	cb2e
+sra HIGH(bc)	cb28
+sra LOW(hl)	cb2d
+sra HIGH(af)	cb2f
+srl a	cb3f
+srl b	cb38
+srl c	cb39
+srl d	cb3a
+srl e	cb3b
+srl h	cb3c
+srl l	cb3d
+srl [hl]	cb3e
+srl HIGH(bc)	cb38
+srl LOW(hl)	cb3d
+srl HIGH(af)	cb3f
+stop	1000
+stop (5)	1005
+stop -1	10ff
+stop 8	1008
+stop $12	1012
+stop $1234	1034
+stop 0	1000
+stop 1	1001
+stop 2	1002
+stop 3	1003
+stop 4	1004
+stop 5	1005
+stop 6	1006
+stop 7	1007
+stop $08	1008
+stop $10	1010
+stop $18	1018
+stop $20	1020
+stop $28	1028
+stop $30	1030
+stop $38	1038
+sub a	97
+sub b	90
+sub c	91
+sub d	92
+sub e	93
+sub h	94
+sub l	95
+sub [hl]	96
+sub (5)	d605
+sub HIGH(bc)	90
+sub LOW(hl)	95
+sub HIGH(af)	97
+sub -1	d6ff
+sub 8	d608
+sub $12	d612
+sub $1234	d634
+sub 0	d600
+sub 1	d601
+sub 2	d602
+sub 3	d603
+sub 4	d604
+sub 5	d605
+sub 6	d606
+sub 7	d607
+sub $08	d608
+sub $10	d610
+sub $18	d618
+sub $20	d620
+sub $28	d628
+sub $30	d630
+sub $38	d638
+sub a, a	97
+sub a, b	90
+sub a, c	91
+sub a, d	92
+sub a, e	93
+sub a, h	94
+sub a, l	95
+sub a, [hl]	96
+sub a, (5)	d605
+sub a, HIGH(bc)	90
+sub a, LOW(hl)	95
+sub a, HIGH(af)	97
+sub a, -1	d6ff
+sub a, 8	d608
+sub a, $12	d612
+sub a, $1234	d634
+sub a, 0	d600
+sub a, 1	d601
+sub a, 2	d602
+sub a, 3	d603
+sub a, 4	d604
+sub a, 5	d605
+sub a, 6	d606
+sub a, 7	d607
+sub a, $08	d608
+sub a, $10	d610
+sub a, $18	d618
+sub a, $20	d620
+sub a, $28	d628
+sub a, $30	d630
+sub a, $38	d638
+sub HIGH(af), a	97
+sub HIGH(af), b	90
+sub HIGH(af), c	91
+sub HIGH(af), d	92
+sub HIGH(af), e	93
+sub HIGH(af), h	94
+sub HIGH(af), l	95
+sub HIGH(af), [hl]	96
+sub HIGH(af), (5)	d605
+sub HIGH(af), HIGH(bc)	90
+sub HIGH(af), LOW(hl)	95
+sub HIGH(af), HIGH(af)	97
+sub HIGH(af), -1	d6ff
+sub HIGH(af), 8	d608
+sub HIGH(af), $12	d612
+sub HIGH(af), $1234	d634
+sub HIGH(af), 0	d600
+sub HIGH(af), 1	d601
+sub HIGH(af), 2	d602
+sub HIGH(af), 3	d603
+sub HIGH(af), 4	d604
+sub HIGH(af), 5	d605
+sub HIGH(af), 6	d606
+sub HIGH(af), 7	d607
+sub HIGH(af), $08	d608
+sub HIGH(af), $10	d610
+sub HIGH(af), $18	d618
+sub HIGH(af), $20	d620
+sub HIGH(af), $28	d628
+sub HIGH(af), $30	d630
+sub HIGH(af), $38	d638
+swap a	cb37
+swap b	cb30
+swap c	cb31
+swap d	cb32
+swap e	cb33
+swap h	cb34
+swap l	cb35
+swap [hl]	cb36
+swap HIGH(bc)	cb30
+swap LOW(hl)	cb35
+swap HIGH(af)	cb37
+xor a	af
+xor b	a8
+xor c	a9
+xor d	aa
+xor e	ab
+xor h	ac
+xor l	ad
+xor [hl]	ae
+xor (5)	ee05
+xor HIGH(bc)	a8
+xor LOW(hl)	ad
+xor HIGH(af)	af
+xor -1	eeff
+xor 8	ee08
+xor $12	ee12
+xor $1234	ee34
+xor 0	ee00
+xor 1	ee01
+xor 2	ee02
+xor 3	ee03
+xor 4	ee04
+xor 5	ee05
+xor 6	ee06
+xor 7	ee07
+xor $08	ee08
+xor $10	ee10
+xor $18	ee18
+xor $20	ee20
+xor $28	ee28
+xor $30	ee30
+xor $38	ee38
+xor a, a	af
+xor a, b	a8
+xor a, c	a9
+xor a, d	aa
+xor a, e	ab
+xor a, h	ac
+xor a, l	ad
+xor a, [hl]	ae
+xor a, (5)	ee05
+xor a, HIGH(bc)	a8
+xor a, LOW(hl)	ad
+xor a, HIGH(af)	af
+xor a, -1	eeff
+xor a, 8	ee08
+xor a, $12	ee12
+xor a, $1234	ee34
+xor a, 0	ee00
+xor a, 1	ee01
+xor a, 2	ee02
+xor a, 3	ee03
+xor a, 4	ee04
+xor a, 5	ee05
+xor a, 6	ee06
+xor a, 7	ee07
+xor a, $08	ee08
+xor a, $10	ee10
+xor a, $18	ee18
+xor a, $20	ee20
+xor a, $28	ee28
+xor a, $30	ee30
+xor a, $38	ee38
+xor HIGH(af), a	af
+xor HIGH(af), b	a8
+xor HIGH(af), c	a9
+xor HIGH(af), d	aa
+xor HIGH(af), e	ab
+xor HIGH(af), h	ac
+xor HIGH(af), l	ad
+xor HIGH(af), [hl]	ae
+xor HIGH(af), (5)	ee05
+xor HIGH(af), HIGH(bc)	a8
+xor HIGH(af), LOW(hl)	ad
+xor HIGH(af), HIGH(af)	af
+xor HIGH(af), -1	eeff
+xor HIGH(af), 8	ee08
+xor HIGH(af), $12	ee12
+xor HIGH(af), $1234	ee34
+xor HIGH(af), 0	ee00
+xor HIGH(af), 1	ee01
+xor HIGH(af), 2	ee02
+xor HIGH(af), 3	ee03
+xor HIGH(af), 4	ee04
+xor HIGH(af), 5	ee05
+xor HIGH(af), 6	ee06
+xor HIGH(af), 7	ee07
+xor HIGH(af), $08	ee08
+xor HIGH(af), $10	ee10
+xor HIGH(af), $18	ee18
+xor HIGH(af), $20	ee20
+xor HIGH(af), $28	ee28
+xor HIGH(af), $30	ee30
+xor HIGH(af), $38	ee38

@@ -129,6 +129,7 @@ pub func:option = NIL(Asm->:a, Span:written) {
 
 func:options = NIL(Asm->:a) {
     a.peeked = false;
+    bool:any_yet = false;
     while (true) unbounded {                    // to the end of the line at most
         relay skip_space(a);
         int64:from = raw begin_text(a);
@@ -141,7 +142,11 @@ func:options = NIL(Asm->:a) {
             c = relay peek(a);
         }
         drop list_truncate(@a.scratch, solid);
-        relay option(a, raw end_text(a, from));
+        // A comma can be the last thing on the line.
+        Span:one = raw end_text(a, from);
+        if (one.len == 0i64 && c != COMMA && any_yet) { pass NIL; }
+        relay option(a, one);
+        any_yet = true;
         if (c != COMMA) { pass NIL; }
         drop skip(a);
     }
@@ -150,12 +155,8 @@ func:options = NIL(Asm->:a) {
 
 func:push_options = NIL(Asm->:a) {
     drop list_push(@a.pushed_settings, a.settings);
-    Token:t = relay look(a, false);
-    if (t.tok != Tok.End) {
-        // It has been read as a word, but all of it is on this line and starts there.
-        a.top.pos = is (a.top.kind == Kind.Paste) : a.top.pos : t.loc.at;
-        relay options(a);
-    }
+    a.peeked = false;
+    if (!(relay at_end(a))) { relay options(a); }
     pass NIL;
 };
 
@@ -224,14 +225,16 @@ func:directive = bool(Asm->:a, Token:t) {
 
 // An instruction or data, if that's what the word begins.
 func:makes_bytes = bool(Asm->:a, Token:t) {
-    if (raw family(t.word) == Family.Instruction) { relay instruction(a, t); pass true; }
+    bool:code = raw family(t.word) == Family.Instruction;
+    if (!code && t.word != Word.Db && t.word != Word.Dw && t.word != Word.Dl && t.word != Word.Ds && t.word != Word.IncBin) { pass false; }
+    relay need_section(a, t.loc, "this");
+    if (code) { relay instruction(a, t); pass true; }
     pick (t.word) {
         (Word.Db) { relay values(a, Fit.Byte); },
         (Word.Dw) { relay values(a, Fit.Word); },
         (Word.Dl) { relay values(a, Fit.Long); },
         (Word.Ds) { relay space(a, t.loc); },
-        (Word.IncBin) { relay binary_file(a, t.loc); },
-        (*) { pass false; }
+        (*)       { relay binary_file(a, t.loc); }
     }
     pass true;
 };
@@ -309,7 +312,7 @@ func:has_dot = bool(Asm->:a, Span:name) never fails {
 };
 
 func:define_nearby = NIL(Asm->:a) {
-    if (a.place.section < 0i32) { relay refuse(a, "a label has to be in a SECTION, and none has begun"); }
+    relay need_section(a, a.here, "a label");
     relay place_label(a, raw nearby_symbol(a, a.nearby_seen), a.here);
     a.nearby_seen = a.nearby_seen + 1i64;
     pass NIL;
@@ -344,10 +347,12 @@ func:statement = bool(Asm->:a) {
         if (as_is) { drop skip(a); }
         Span:name = relay read_name(a);
         if (name.len == 0i64) { relay refuse_at(a, loc, "a name belongs after a #"); }
+        if (!as_is) { relay no_word_before_dot(a, name, loc); }
         Word:word = is (as_is) : Word.Nothing : raw word_of(a, name);
         bool:colon = relay peek(a) == COLON;
         if (word != Word.Nothing) {
-            if (colon && !(raw precedes(a, COLON))) {
+            // `jr:-` is JR to a label with no name.
+            if (colon && !(raw precedes(a, COLON) || raw precedes(a, 43i64) || raw precedes(a, 45i64))) {
                 relay refuse_at(a, loc, `"&{raw text_of(a, name)}" is a reserved word, so a label can't have it as its name`);
             }
             pass relay keyword_line(a, Token{ tok: Tok.Keyword, word: word, value: 0i64, op: Op.Number, text: name, loc: loc });
@@ -382,13 +387,9 @@ func:line = NIL(Asm->:a) {
 
 // A line that something was wrong with is left where it is, and the next one is read.
 func:recover = NIL(Asm->:a) {
-    if (a.errors >= a.most_errors) { fail GaveUp; }
     drop list_clear(@a.scratch);
-    a.half = Word.Nothing;
-    a.plus_c = false;
-    a.found_c = false;
     a.pastes = 0i64;
-    pass relay leave_line(a);
+    pass relay give_up_line(a);
 };
 
 func:lines = NIL(Asm->:a) {
@@ -396,6 +397,7 @@ func:lines = NIL(Asm->:a) {
         a.peeked = false;
         a.expanding = true;
         a.pastes = 0i64;
+        drop mark(a);
         int64:c = relay peek(a);
         if (c == NONE) {
             if (!(relay end_frame(a))) { pass NIL; }

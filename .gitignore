@@ -11,3 +11,5 @@
 /.nitpick
 # working notes
 .internal
+# work of scripts/results.sh
+*.work/

@@ -2,8 +2,8 @@
 //
 // The lines of a macro, of a loop and of a branch that isn't taken are passed over
 // without reading what's in them, but for the first word of each. So nothing in them
-// is expanded and no mistake in them is found until they're used. Comments and strings
-// are still seen for what they are, so that an ENDC in one of them isn't taken for one.
+// is expanded and no mistake in them is found until they're used. A comment or a string
+// of several lines isn't seen either: an ENDC that begins one of its lines counts.
 //
 // Everything here that moves to other lines first goes to the end of its own, and
 // answers `true` so that nobody looks for the end of it again.
@@ -44,6 +44,15 @@ pub func:leave_line = NIL(Asm->:a) {
     pass NIL;
 };
 
+// The same, after something was wrong with it.
+pub func:give_up_line = NIL(Asm->:a) {
+    if (a.errors >= a.most_errors) { fail GaveUp; }
+    a.half = Word.Nothing;
+    a.plus_c = false;
+    a.found_c = false;
+    pass relay leave_line(a);
+};
+
 func:next_line = NIL(Asm->:a) {
     relay want_end(a);
     pass relay leave_line(a);
@@ -55,82 +64,17 @@ func:char_at = int64(Asm->:a, int64:at) never fails {
     pass is (at < a.top.end_at) : a.pool[at] => int64 : NONE;
 };
 
-func:line_begins = NIL(Asm->:a, int64:at) never fails {
-    if (a.top.kind == Kind.Paste) { pass NIL; }
-    a.top.line = a.top.line + 1i64;
-    a.top.line_at = at;
-    pass NIL;
-};
-
-// The first place after the /* at `from` that isn't in the comment.
-func:past_comment = int64(Asm->:a, int64:from) never fails {
-    int64:p = from + 2i64;
-    while (p < a.top.end_at) decreases a.top.end_at - p {
-        if (raw char_at(a, p) == STAR && raw char_at(a, p + 1i64) == SLASH) { pass p + 2i64; }
-        p = p + 1i64;
-        if (raw char_at(a, p - 1i64) == NEWLINE) { drop line_begins(a, p); }
-    }
-    pass p;
-};
-
-// The first place after the string whose opening quote is at `from`. A quote that isn't
-// closed on its line isn't a string: this can be any text at all.
-func:past_string = int64(Asm->:a, int64:from, bool:raw_text) never fails {
-    int64:quote = raw char_at(a, from);
-    bool:triple = quote == QUOTE && raw char_at(a, from + 1i64) == QUOTE && raw char_at(a, from + 2i64) == QUOTE;
-    int64:line = a.top.line;
-    int64:line_at = a.top.line_at;
-    int64:p = is (triple) : from + 3i64 : from + 1i64;
-    while (p < a.top.end_at) decreases a.top.end_at - p {
-        int64:c = raw char_at(a, p);
-        if (c == NEWLINE && !triple) { pass from + 1i64; }
-        if (c == quote) {
-            if (!triple) { pass p + 1i64; }
-            if (raw char_at(a, p + 1i64) == QUOTE && raw char_at(a, p + 2i64) == QUOTE) { pass p + 3i64; }
-        }
-        bool:pair = c == BACKSLASH && !raw_text && raw char_at(a, p + 1i64) != NEWLINE && p + 1i64 < a.top.end_at;
-        p = is (pair) : p + 2i64 : p + 1i64;
-        if (c == NEWLINE) { drop line_begins(a, p); }
-    }
-    a.top.line = line;
-    a.top.line_at = line_at;
-    pass from + 1i64;
-};
-
-// Whether the \ at `at` is the last thing on its line, but for blanks and a comment.
-func:goes_on = bool(Asm->:a, int64:at) never fails {
-    for (int64:i in at + 1i64...a.top.end_at) {
-        int64:c = a.pool[i] => int64;
-        if (c == NEWLINE || c == SEMICOLON) { pass true; }
-        if (!(raw is_blank(c)) && c != RETURN) { pass false; }
-    }
-    pass false;
-};
-
-// Moves the topmost piece of text to its next line.
+// Moves the topmost piece of text to its next line. A line that's passed over is any text
+// at all: a quote or a /* in it means nothing, nor does a `\` at its end.
 func:pass_line = NIL(Asm->:a) never fails {
     int64:p = a.top.pos;
-    bool:more = false;                          // the line ends in a `\`
-    bool:comment = false;
-    while (p < a.top.end_at) decreases a.top.end_at - p {
-        int64:c = a.pool[p] => int64;
-        if (c == NEWLINE) {
-            p = p + 1i64;
-            drop line_begins(a, p);
-            if (!more) { a.top.pos = p; pass NIL; }
-            more = false;
-            comment = false;
+    while (p < a.top.end_at && a.pool[p] => int64 != NEWLINE) decreases a.top.end_at - p { p = p + 1i64; }
+    if (p < a.top.end_at) {
+        p = p + 1i64;
+        if (a.top.kind != Kind.Paste) {
+            a.top.line = a.top.line + 1i64;
+            a.top.line_at = p;
         }
-        else if (comment) { p = p + 1i64; }
-        else if (c == SEMICOLON) { comment = true; p = p + 1i64; }
-        else if (c == SLASH && raw char_at(a, p + 1i64) == STAR) { p = raw past_comment(a, p); }
-        else if (c == HASH && raw char_at(a, p + 1i64) == QUOTE) { p = raw past_string(a, p + 1i64, true); }
-        else if (c == QUOTE || c == APOSTROPHE) { p = raw past_string(a, p, false); }
-        else if (c == BACKSLASH) {
-            if (raw goes_on(a, p)) { more = true; p = p + 1i64; }
-            else { p = is (p + 2i64 < a.top.end_at) : p + 2i64 : a.top.end_at; }
-        }
-        else { p = p + 1i64; }
     }
     a.top.pos = p;
     pass NIL;
@@ -141,15 +85,9 @@ struct:First = { Word:word; int64:past; };
 // The first word of the line, if it's a reserved one, and where it ends.
 func:first_word = First(Asm->:a) never fails {
     int64:p = a.top.pos;
-    while (p < a.top.end_at) decreases a.top.end_at - p {
-        int64:c = a.pool[p] => int64;
-        if (raw is_blank(c)) { p = p + 1i64; }
-        else if (c == SLASH && raw char_at(a, p + 1i64) == STAR) { p = raw past_comment(a, p); }
-        else { break; }
-    }
+    while (p < a.top.end_at && raw is_blank(a.pool[p] => int64)) decreases a.top.end_at - p { p = p + 1i64; }
     int64:from = p;
     while (p < a.top.end_at && raw in_name(a.pool[p] => int64)) decreases a.top.end_at - p { p = p + 1i64; }
-    if (raw char_at(a, p) == COLON) { pass First{ word: Word.Nothing, past: p }; }
     pass First{ word: raw word_of(a, Span{ at: from, len: p - from }), past: p };
 };
 
@@ -187,19 +125,45 @@ func:body = Body(Asm->:a, Word:last, Loc:loc) {
 
 // --- IF ----------------------------------------------------------------------------------------------
 
+// The place where the next line begins.
+func:next_loc = Loc(Asm->:a) never fails {
+    pass Loc{ trace: a.top.trace, line: a.top.line, line_at: a.top.line_at, at: a.top.pos };
+};
+
+// The innermost IF comes to its ELSE, or with `last` false to an ELIF. Nothing can come
+// after an ELSE but the ENDC. RGBASM doesn't see it when the ELSE follows a first branch
+// that was assembled, so then it's only a warning.
+func:come_to_else = NIL(Asm->:a, bool:last, Loc:loc) {
+    int64:c = a.conds.count - 1i64;
+    if (a.conds[c].had_else) {
+        if (a.conds[c].is_error) { relay error_at(a, loc, "this IF has had its ELSE"); }
+        else { relay warn_at(a, loc, "this IF has had its ELSE"); }
+    }
+    if (!last) { a.conds[c].at_once = false; }
+    else {
+        a.conds[c].is_error = a.conds[c].had_else || !a.conds[c].at_once;
+        a.conds[c].had_else = true;
+    }
+    pass NIL;
+};
+
 // To the ELIF, ELSE or ENDC that ends this branch.
-func:pass_branch = NIL(Asm->:a) never fails {
-    int64:depth = 0i64;
+func:pass_branch = NIL(Asm->:a) {
+    int64:first = a.conds.count;                        // more than that are inside of it
     drop drop_finished(a);
     while (a.top.pos < a.top.end_at) unbounded {        // to the end of the file at most
         First:f = raw first_word(a);
+        bool:inside = a.conds.count > first;
         pick (f.word) {
-            (Word.If) { depth = depth + 1i64; },
+            (Word.If) { drop list_push(@a.conds, Cond{ taken: true, at_once: false, had_else: false, is_error: false, loc: raw next_loc(a) }); },
             (Word.EndC) {
-                if (depth == 0i64) { pass NIL; }
-                depth = depth - 1i64;
+                if (!inside) { pass NIL; }
+                discard(raw list_pop(@a.conds));
             },
-            (Word.ElIf, Word.Else) { if (depth == 0i64) { pass NIL; } },
+            (Word.ElIf, Word.Else) {
+                if (!inside) { pass NIL; }
+                relay come_to_else(a, f.word == Word.Else, raw next_loc(a));
+            },
             (*) { }
         }
         drop pass_line(a);
@@ -208,23 +172,25 @@ func:pass_branch = NIL(Asm->:a) never fails {
     pass NIL;
 };
 
-// The condition. One that's wrong has been reported, and isn't met.
-func:met = bool(Asm->:a) {
-    Result<int64>:v = known_here(a);
-    if (v.is_error) {
-        if (a.errors >= a.most_errors) { fail GaveUp; }
-        pass false;
-    }
-    int64:n = v.value;
+func:condition = bool(Asm->:a) {
+    int64:n = relay known_here(a);
     relay want_end(a);
     pass n != 0i64;
 };
 
+// Whether the condition is met, and on to the next line. One that's wrong isn't.
+func:met = bool(Asm->:a) {
+    Result<bool>:yes = condition(a);
+    if (yes.is_error) { relay give_up_line(a); pass false; }
+    bool:is_met = yes.value;
+    relay leave_line(a);
+    pass is_met;
+};
+
 pub func:begin_if = bool(Asm->:a, Loc:loc) {
     bool:yes = relay met(a);
-    relay leave_line(a);
-    drop list_push(@a.conds, Cond{ taken: yes, loc: loc });
-    if (!yes) { drop pass_branch(a); }
+    drop list_push(@a.conds, Cond{ taken: yes, at_once: yes, had_else: false, is_error: false, loc: loc });
+    if (!yes) { relay pass_branch(a); }
     pass true;
 };
 
@@ -235,20 +201,21 @@ func:in_if = NIL(Asm->:a, string:word) {
 
 pub func:else_if = bool(Asm->:a) {
     relay in_if(a, "ELIF");
+    relay come_to_else(a, false, a.here);
     int64:c = a.conds.count - 1i64;
     bool:yes = false;
-    if (!a.conds[c].taken) { yes = relay met(a); }
-    relay leave_line(a);
+    if (a.conds[c].taken) { relay leave_line(a); } else { yes = relay met(a); }
     if (yes) { a.conds[c].taken = true; }
-    else { drop pass_branch(a); }
+    else { relay pass_branch(a); }
     pass true;
 };
 
 pub func:otherwise = bool(Asm->:a) {
     relay in_if(a, "ELSE");
+    relay come_to_else(a, true, a.here);
     int64:c = a.conds.count - 1i64;
     relay next_line(a);
-    if (a.conds[c].taken) { drop pass_branch(a); }
+    if (a.conds[c].taken) { relay pass_branch(a); }
     a.conds[c].taken = true;
     pass true;
 };
@@ -332,18 +299,34 @@ pub func:include = bool(Asm->:a, Loc:loc) {
 
 // --- loops ----------------------------------------------------------------------------------------------------------
 
-pub func:repeat = bool(Asm->:a, Loc:loc) {
-    bool:quiet = relay hushed(a);
+// When the line that begins a loop or a macro is wrong, its body is passed over with it.
+func:pass_body = bool(Asm->:a, Word:last, Loc:loc) {
+    relay give_up_line(a);
+    discard(relay body(a, last, loc));
+    relay leave_line(a);
+    pass true;
+};
+
+func:turns_here = int64(Asm->:a) {
     int64:turns = relay known_here(a);
     relay next_line(a);
+    pass turns;
+};
+
+pub func:repeat = bool(Asm->:a, Loc:loc) {
+    bool:quiet = relay hushed(a);
+    Result<int64>:head = turns_here(a);
+    if (head.is_error) { pass relay pass_body(a, Word.EndR, loc); }
+    int64:turns = head.value;
     Body:b = relay body(a, Word.EndR, loc);
     relay next_line(a);
     if (turns < 0i64) { relay refuse_at(a, loc, `a loop can't have &{turns} turns`); }
     pass relay run_loop(a, b, turns, -1i32, 0i64, 0i64, loc, quiet);
 };
 
-pub func:for_each = bool(Asm->:a, Loc:loc) {
-    bool:quiet = relay hushed(a);
+struct:Range = { Token:name; int64:start; int64:stop; int64:step; };
+
+func:range_here = Range(Asm->:a) {
     Token:name = relay plain_name(a, "a variable");
     relay expect(a, Tok.Comma, "a comma");
     int64:start = 0i64;
@@ -355,6 +338,18 @@ pub func:for_each = bool(Asm->:a, Loc:loc) {
         if (relay took(a, Tok.Comma)) { step = relay known_here(a); }
     }
     relay next_line(a);
+    pass Range{ name: name, start: start, stop: stop, step: step };
+};
+
+pub func:for_each = bool(Asm->:a, Loc:loc) {
+    bool:quiet = relay hushed(a);
+    Result<Range>:head = range_here(a);
+    if (head.is_error) { pass relay pass_body(a, Word.EndR, loc); }
+    Range:r = head.value;
+    Token:name = r.name;
+    int64:start = r.start;
+    int64:stop = r.stop;
+    int64:step = r.step;
     Body:b = relay body(a, Word.EndR, loc);
     relay next_line(a);
     if (step == 0i64) { relay refuse_at(a, loc, "a FOR that steps by 0 never ends"); }
@@ -413,18 +408,39 @@ pub func:leave_loop = bool(Asm->:a) {
     if (kind != Kind.Loop) { relay refuse(a, "BREAK only means something in a loop"); }
     relay next_line(a);
     while (a.top.kind == Kind.Paste) decreases a.below.count { drop pop_frame(a); }
-    drop list_truncate(@a.conds, a.top.conds);
+    // The rest is only looked through for each IF's ENDC.
+    while (a.top.pos < a.top.end_at) unbounded {        // each turn passes an ENDC
+        relay pass_branch(a);
+        if (a.top.pos >= a.top.end_at) { break; }
+        a.here = raw next_loc(a);
+        First:f = raw first_word(a);
+        drop pass_line(a);
+        if (f.word == Word.EndC) {
+            if (a.conds.count <= a.top.conds) {
+                relay error_at(a, a.here, "no IF is waiting for this ENDC");
+                break;
+            }
+            discard(raw list_pop(@a.conds));
+        }
+    }
+    relay all_ended(a);
     drop pop_frame(a);
     pass true;
 };
 
-// At the end of a file, a macro or a loop's body. False at the end of everything.
-pub func:end_frame = bool(Asm->:a) {
+// Whether every IF that began in the topmost piece of text has had its ENDC.
+func:all_ended = NIL(Asm->:a) {
     if (a.conds.count > a.top.conds) {
         Loc:loc = a.conds[a.conds.count - 1i64].loc;
         drop list_truncate(@a.conds, a.top.conds);
         relay error_at(a, loc, "this IF has no ENDC");
     }
+    pass NIL;
+};
+
+// At the end of a file, a macro or a loop's body. False at the end of everything.
+pub func:end_frame = bool(Asm->:a) {
+    relay all_ended(a);
     if (a.top.kind == Kind.Loop) { drop next_turn(a); pass true; }
     if (a.below.count == 0i64) { pass false; }
     drop pop_frame(a);
@@ -433,10 +449,17 @@ pub func:end_frame = bool(Asm->:a) {
 
 // --- macros ------------------------------------------------------------------------------------------------------------
 
-pub func:define_macro = bool(Asm->:a, Loc:loc) {
-    bool:quiet = relay hushed(a);
+func:macro_name = Token(Asm->:a) {
     Token:name = relay plain_name(a, "a macro");
     relay next_line(a);
+    pass name;
+};
+
+pub func:define_macro = bool(Asm->:a, Loc:loc) {
+    bool:quiet = relay hushed(a);
+    Result<Token>:head = macro_name(a);
+    if (head.is_error) { pass relay pass_body(a, Word.EndM, loc); }
+    Token:name = head.value;
     Body:b = relay body(a, Word.EndM, loc);
     relay next_line(a);
     if (raw is_built_in(a, name.text)) { relay refuse_at(a, name.loc, "that symbol is built in, and can't be a macro"); }

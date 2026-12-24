@@ -1,0 +1,46 @@
+nitdmg/roms/carbon-core src/main.asm tiny dmg pad=255: e959172687374863da7a8e5968e6d4cf3be4081bbf94cc1bd17591dd6f05d103 13aafd7953ae87c2
+ucity all:source,data share pad=255: d282335ea77db9c566cf711dec60510105654a79f2f08ba3cb831426e348b975 d1274f5bd5635485
+examples src/background-tile/background-tile.asm -I. -Isrc -I../hardware.inc: d41c305ec830312b6dc0acb3b9e5cc93f18f0d39aa94b2d0fc97405b02fc9101 c596eee148b9c243
+examples src/oamdma/oamdma.asm -I. -Isrc -I../hardware.inc: 8edd8d7b5515f95f34bcdcbb772b86f5b7b5780ebd5923cf4cc3c9f2fcc7b591 9338d5246b873358
+examples src/sprite/sprite.asm -I. -Isrc -I../hardware.inc: 569d4cd97d32ede033f17f15fab82b284b82f1a9e7aad267c83e636c71adbd33 8471fd2b10e51ab6
+examples src/vblank/vblank.asm -I. -Isrc -I../hardware.inc: af790d351259ca31699406d0e04271c23d4c10730a9aab05176eb1bdfbd92912 7cc34b8862ebf46b
+libbet src/bcd.z80 -I. -Isrc -I../hardware.inc: 42b471609c271cd81f50b855e25ac6c3dae1cc94eb3555763d3c03c30e6514c1 bc86563e827ca61c
+libbet src/pads.z80 -I. -Isrc -I../hardware.inc: 90f880098c13d6cd352250156bdd4dcbc789ba0a8f9bda528705471ce7336d0a 5cbbf3645932a5fe
+libbet src/rand.z80 -I. -Isrc -I../hardware.inc: 4aede3232674222603dd0f646b6966697ee60f190008c5a5fd2a534063118e72 043b08727a321697
+little-things/afterglow src/bcd.z80 -I. -Isrc -I../../hardware.inc -I../common: 84d085f71a92e1ce2681baad65f740d367c58626011e55e053ad88cc983212ea 243c6c38173c28a6
+little-things/afterglow src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common: 215f331565316d2d0d2f79fce26dca6b4e440332e3de9fe7e9e25d1ede0f1fd0 c07eaa95d5255f6c
+little-things/bordercrossing src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common: 215f331565316d2d0d2f79fce26dca6b4e440332e3de9fe7e9e25d1ede0f1fd0 c07eaa95d5255f6c
+little-things/bordercrossing src/popslide.z80 -I. -Isrc -I../../hardware.inc -I../common: 312a028d4a27bc24d2ff6298cdf92a35197d4b85b36301d43247d0e21c0422b7 015ad0af9c6b3eac
+little-things/bordercrossing src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common: 93ade086b2919cc771545f11dfa66898c45b5f83106560de23fd20ed666c38b3 1aaabdc18163c8a9
+little-things/drumkit src/pads.asm -I. -Isrc -I../../hardware.inc -I../common: 90f880098c13d6cd352250156bdd4dcbc789ba0a8f9bda528705471ce7336d0a 28604b28bf120b64
+little-things/firstwhite src/ppuclear.z80 -I. -Isrc -I../../hardware.inc -I../common: 0454f28f953c2cb67bcc4bd7b1e7ee7425ae67d3e912de90e70932b286e26d71 14deb74c6387eb7c
+little-things/firstwhite src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common: be6ee39b4451b257b706e90aae0f927c2825a0eece733d39825a13cf826e900b 5c1a153d20de3243
+little-things/gbpng src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common: e49ac9d82c02f0c5cf3aa91ccdf73fb3324f62591edfa86401746ad7c3e9d14c 6276003545fe7e65
+little-things/gbpng src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common: be6ee39b4451b257b706e90aae0f927c2825a0eece733d39825a13cf826e900b 5c1a153d20de3243
+little-things/sgb-retention src/pads.s -I. -Isrc -I../../hardware.inc -I../common: 50600664722ba79a665ddb1afabcaef905bec0a4666c441f6900d7d28c4049e7 543605f6681d2e3a
+little-things/sgbears src/bcd.z80 -I. -Isrc -I../../hardware.inc -I../common: 84d085f71a92e1ce2681baad65f740d367c58626011e55e053ad88cc983212ea 243c6c38173c28a6
+little-things/sgbears src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common: 215f331565316d2d0d2f79fce26dca6b4e440332e3de9fe7e9e25d1ede0f1fd0 1e1194ab9ec4e221
+little-things/sgbears src/ppuclear.z80 -I. -Isrc -I../../hardware.inc -I../common: 5c92254b4f6ecae9ed1b3fdcf37fb00562bfa317d1a970913b4a423f6f63f5d9 30d6c19b87aa322c
+little-things/sgbears src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common: 93ade086b2919cc771545f11dfa66898c45b5f83106560de23fd20ed666c38b3 60588c5aa8b7f68b
+little-things/sgbkeyirq src/bcd.s -I. -Isrc -I../../hardware.inc -I../common: a1db421156c70d1f7b82248a49db46b3da24bb014518ed6ecae5c8c3d08bceae da3780917436e8c5
+little-things/sgbkeyirq src/pads.s -I. -Isrc -I../../hardware.inc -I../common: 50600664722ba79a665ddb1afabcaef905bec0a4666c441f6900d7d28c4049e7 543605f6681d2e3a
+little-things/tellinglys src/pads.z80 -I. -Isrc -I../../hardware.inc -I../common: 1ba7c7b23b3d64b7e5729a98f7dbf13cc38caba95629671d5d10162995e33f57 d39a3b35da85b461
+little-things/tellinglys src/ppuclear.z80 -I. -Isrc -I../../hardware.inc -I../common: 0454f28f953c2cb67bcc4bd7b1e7ee7425ae67d3e912de90e70932b286e26d71 14deb74c6387eb7c
+little-things/tellinglys src/unpb16.z80 -I. -Isrc -I../../hardware.inc -I../common: be6ee39b4451b257b706e90aae0f927c2825a0eece733d39825a13cf826e900b 5c1a153d20de3243
+little-things/trnstress src/pads.s -I. -Isrc -I../../hardware.inc -I../common: 215f331565316d2d0d2f79fce26dca6b4e440332e3de9fe7e9e25d1ede0f1fd0 8ea140f54425421a
+little-things/uaflag uaflag.z80 -I. -Isrc -I../../hardware.inc -I../common: a17a1f63a772b6402ee23ee2f52aec7860122445e06f06d7467af31e8f7ff4ed d9861ec3aa8e4370
+shock-lobster src/hiscore.asm -I. -Isrc -I../hardware.inc -Isrc/include: da7b54c665b3440df864ae9d74d9f75f6ca685638ae60e8822ba3437a3eed5ca 8d1fd0a17dfd380f
+shock-lobster src/misc/bcd.asm -I. -Isrc -I../hardware.inc -Isrc/include: 565da88fdc3f25a761e8c2334fd7f1beecaa0b0397edbc0d7e9e549adb20ea4d d10ec17478fe030b
+shock-lobster src/misc/rand.asm -I. -Isrc -I../hardware.inc -Isrc/include: 5600640009e5560bc1ef08030665fd7fa9f019f8614905df3da856729a954ae2 3ccd6a4c9f688583
+tutorial/galactic-armada src/main/utils/math.asm -I. -Isrc -I../../hardware.inc: cf1f3382fae0d43ad73ed09a2db22ea9a8ca39ae0a336ac6752b7b744b1679a8 3ccd6a4c9f688583
+tutorial/galactic-armada src/main/utils/memory-utils.asm -I. -Isrc -I../../hardware.inc: 2ac5b3da984a46fc099c6e892a605185ae204c789705c2b2f5d213808c9cadf6 1a2e0995acff610f
+tutorial/unbricked/audio main.asm -I. -Isrc -I../../../hardware.inc: decc078abcd65c80f2380a673efdaa0e0d39352ffc0715c859863330cb1c5fd1 860d78d4d3a732ca
+tutorial/unbricked/bcd main.asm -I. -Isrc -I../../../hardware.inc: 2b8d85b5929e4af67fde6b87f4c9494fe7046ae08a9cceef8225b5051bb68f5b 1fb5fe16ed3a5ad1
+tutorial/unbricked/bricks main.asm -I. -Isrc -I../../../hardware.inc: 01945b2a84951349dc02843d78361892b281f35df00a7208c63ddf47d4f24f9c 11a2fc67e4ca9b7c
+tutorial/unbricked/collision main.asm -I. -Isrc -I../../../hardware.inc: ffd1d07eb29fe4364b62b0e7910c94bda4170b458529e20fa7718c2b466624f0 71c261c58ffbe21a
+tutorial/unbricked/functions main.asm -I. -Isrc -I../../../hardware.inc: d7f6ea05b413a5cc31bf1a44d4fa15dee6e8ff47ea29712139229cefc9c35cae ecd54719911820ad
+tutorial/unbricked/getting-started main.asm -I. -Isrc -I../../../hardware.inc: 356383fd2ec0c28fda9e93b742a62e5988e2a251182c5f8e1d0cd6e5e65a3745 6ba423bba1635fb5
+tutorial/unbricked/input main.asm -I. -Isrc -I../../../hardware.inc: eb3a546883ccb7e2512c63de1e3af37f05345cf4b977a76070417983adc5d8b9 15b179f712e8381c
+tutorial/unbricked/objects main.asm -I. -Isrc -I../../../hardware.inc: 0bac48602c9a2591f15244d7c28abfe4d57a78c1d475fcd8223dc8bb3d7a9fec ac5266b2196d9334
+tutorial/unbricked/serial-link sio.asm -I. -Isrc -I../../../hardware.inc: a2c96df50a525f5b196fbf0b3e69f9db9f5f118370fa72c00eb23974b1ce8ac2 01cf9ca9ac9c648b
+tutorial/unbricked/title-screen input.asm -I. -Isrc -I../../../hardware.inc: 90f880098c13d6cd352250156bdd4dcbc789ba0a8f9bda528705471ce7336d0a 97ce73c6ca51ce20

@@ -1,0 +1,35 @@
+# Command lines, run in tests/cases. What's said and the exit code are kept.
+--help
+
+--bogus
+program.asm --bogus
+-o
+program.asm -o
+program.asm --pad
+program.asm --pad 256
+program.asm --pad -1
+program.asm --pad 0xg
+program.asm --precision 0
+program.asm --precision 32
+program.asm --binary-digits 012
+program.asm --gfx-digits 012
+program.asm --game-id ABC
+program.asm --maker 1
+program.asm --cartridge MBC9
+program.asm --title ABCDEFGHIJKLMNOPQ
+program.asm --title ABCDEFGHIJKLMNOP --color
+program.asm --title ABCDEFGHIJKL --game-id WXYZ
+program.asm --max-errors 0
+nothing.asm
+.
+program.asm nothing.asm
+-o x.gb
+program.asm
+program.asm -o /nowhere/x.gb
+program.asm --sym /nowhere/x.sym
+program.asm --map /nowhere/x.map
+program.asm --map /dev/stdout
+sections.asm --map /dev/stdout --no-warnings
+program.asm --strict
+files-1.asm
+files-1.asm files-1.asm

@@ -1,0 +1,53 @@
+// Finding 1: loops over a `List` up to its own count. None of the three indexes into a
+// list is asked about, and the one into a slice is, and proved. See FINDINGS.md.
+mod:list_loop;
+
+struct:Shop = { List<int64>:prices; };
+
+func:sum_param = int64(List<int64>->:list) never fails {
+    int64:n = 0i64;
+    for (int64:i in 0i64...list.count) { n = n +% (<-list)[i]; }
+    pass n;
+};
+func:sum_field = int64(Shop->:s) never fails {
+    int64:n = 0i64;
+    for (int64:i in 0i64...s.prices.count) { n = n +% s.prices[i]; }
+    pass n;
+};
+func:sum_slice = int64(fixed int64[]:list) never fails {
+    int64:n = 0i64;
+    for (int64:i in 0i64...list.len) { n = n +% list[i]; }
+    pass n;
+};
+func:sum_local = int64(int64:k) never fails {
+    List<int64>:numbers = raw list_init::<int64>(4i64);
+    drop list_push(@numbers, k);
+    int64:n = 0i64;
+    for (int64:i in 0i64...numbers.count) { n = n +% numbers[i]; }
+    pass n;
+};
+
+func:main = int32(cstring[]:_~argv) {
+    Shop:s = Shop{ prices: raw list_init::<int64>(4i64) };
+    drop list_push(@s.prices, 5i64);
+    int64[2]:two = [1i64, 2i64];
+    if (raw sum_param(@s.prices) != raw sum_field(@s)) { exit 1i32; }
+    if (raw sum_slice(two[0i64...2i64]) + raw sum_local(3i64) != 6i64) { exit 1i32; }
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (IntOverflow)    { exit 20i32; },
+        (OutOfBounds)    { exit 21i32; },
+        (HeapOom)        { exit 22i32; },
+        (HeapBadRequest) { exit 23i32; },
+        (WildLeak)       { exit 24i32; },
+        (Unreachable)    { exit 25i32; },
+        (StackExhausted) { exit 26i32; },
+        (MachineFault)   { exit 27i32; },
+        (LimitViolated, DecreasesViolated) { exit 28i32; },
+        (*)              { exit 99i32; }
+    }
+    exit 99i32;
+};

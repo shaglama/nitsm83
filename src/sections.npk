@@ -47,7 +47,8 @@ func:head = Head(Asm->:a, Loc:loc) {
     Region:region = relay region_word(a);
     Wanted:w = Wanted{ org: -1i64, bank: -1i64, align: 0i64, align_to: 0i64 };
     if (relay took(a, Tok.OpenSquare)) {
-        w.org = relay known_here(a) & 0FFFFhexi64;
+        w.org = relay known_here(a);
+        if (w.org < 0i64 || w.org > 0FFFFhexi64) { relay refuse_at(a, loc, `there is no address &{raw hex(w.org)}`); }
         relay expect(a, Tok.CloseSquare, "a ]");
     }
     while (relay took(a, Tok.Comma)) unbounded {            // to the end of the line at most
@@ -77,7 +78,9 @@ func:head = Head(Asm->:a, Loc:loc) {
 
 func:begin = NIL(Asm->:a, Head:h) {
     relay end_section(a);
+    a.place.refused = true;
     Opened:o = relay open_section(a, h.name, h.region, h.style, h.wanted, false, h.loc);
+    a.place.refused = false;
     a.place.section = o.section;
     a.place.at = o.at;
     pass NIL;
@@ -147,7 +150,7 @@ pub func:end_the_load = NIL(Asm->:a) {
 };
 
 pub func:union_begins = NIL(Asm->:a, Loc:loc) {
-    if (a.place.section < 0i32) { relay refuse(a, "a UNION has to be in a SECTION, and none has begun"); }
+    relay need_section(a, a.here, "a UNION");
     if (relay in_rom(a)) { relay refuse(a, "a UNION has to be in RAM: in ROM there'd be two bytes for one place"); }
     drop list_push(@a.overlaps, Overlap{ start: a.place.at, longest: 0i64, loc: loc });
     pass NIL;

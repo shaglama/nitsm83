@@ -32,6 +32,7 @@ nitsm83 main.asm sound.asm -I include -o game.gb --sym game.sym --title "MY GAME
 | `--sym FILE`, `--map FILE` | where everything went (section 5) |
 | `--title`, `--cartridge`, `--ram`, `--color`, `--color-only`, `--super`, `--game-id`, `--maker`, `--old-maker`, `--not-japanese`, `--version` | the header (section 4) |
 | `--raw` | leave the header, checksums and size as the source has them |
+| `--export-all` | every label can be used in the other source files, as if each had `::` (`rgbasm -E`) |
 | `--pad N` | the byte where there's nothing: 0, or 255 for flash cartridges |
 | `--tiny` | one ROM of 32 KiB without banks (`rgblink -t`) |
 | `--dmg` | one bank of WRAM, `$C000` to `$DFFF`, and one of VRAM (`rgblink -d`) |
@@ -72,19 +73,19 @@ src/game.asm:4:8: error: the SM83 has no "ld b, [n]": only A can be loaded from 
 - The form of the first line and the exit codes will stay as they are. The words of a message won't, so don't match on them.
 - Every mistake in a line's text is reported in one run. Those that need the final addresses, such as a name that's defined nowhere or a `jr` to a section that landed too far away, come only when there are none of the first kind.
 
-A generated file can carry the place in the original source that a line came from as a comment. There's no `#line` directive, so a tool has to map `FILE:LINE` back itself. **Undecided:** whether nitsm83 should have one.
+**There's no `#line` directive, and none is planned.** A program that generates source can write the place each piece came from in a comment, keep its own table of lines, and turn a message's `FILE:LINE` back with it. That way the generated source is still plain RGBDS syntax.
 
 ### As a library
 
-**Undecided.** Today nitsm83 is a program and should be run as one: it's a static Linux binary with no dependencies, and the command, the exit codes and the messages above are what will stay the same. A Nitpick program can start it with `proc_spawn` from Nitpick's own `nproc` library. **Unchecked:** nobody has tried that yet.
+**nitsm83 is a program, and should be run as one.** It's a static Linux binary with no dependencies, and the command, the exit codes and the messages above are what will stay the same.
 
-A library is possible. nitsm83 is written in Nitpick, and everything but the command line is in modules that another Nitpick program could use. Two things are missing: a small set of functions to keep stable, and messages that come back as data instead of being printed. If the SDK wants it, this is the shape to ask for, and none of it exists yet:
+**From a Nitpick program. Checked:** [examples/run_nitsm83.npk](examples/run_nitsm83.npk) starts it with `proc_spawn` and waits with `proc_wait`, both from Nitpick's own `nproc` library, and gets the exit code, what was printed and the messages. It's one of the tests, and was tried with each exit code from 0 to 3. Three things to know:
 
-```
-assemble(sources: names and texts, options) -> either the ROM and its symbols, or a list of (file, line, column, severity, text)
-```
+- the first argument is the program's own name, and the path to nitsm83 has to be a full one, from `/`: Nitpick's `Path` takes no other;
+- `proc_wait` takes the child over and needs a time limit. When that runs out, the child is stopped and the call fails;
+- look at `exited` before `status`: a child that a signal ended has no exit code.
 
-Don't use the modules in `src/` directly before that. They change without notice.
+**A library is left out for now.** It can come when something needs one. Until then, don't use the modules in `src/` directly: they change without notice.
 
 ## 2. The syntax
 
@@ -125,7 +126,9 @@ Every instruction, in every form RGBASM has, and refused in every form it refuse
 
 - `OPT W...` and `OPT r...` are read and do nothing: nitsm83 has its own warnings, fewer than RGBASM's.
 - Files, macros and loops can be 128 levels deep. RGBASM stops at 64, so stay below that.
-- nitsm83 takes a few things that RGBASM doesn't, `STARTOF(VRAM)` in an `IF` for one. Check generated code with RGBASM too if it's to work with both.
+- nitsm83 takes a few things that RGBASM doesn't: `STARTOF(VRAM)` in an `IF`, `2 &4` and `5 %1` with no blank after the operator, and a directive after a label, as in `x: REPT 4`. Check generated code with RGBASM too if it's to work with both.
+- `PURGE` refuses a name that was exported and never defined.
+- `STRCMP` gives -1, 0 or 1, as the RGBDS manual says. RGBASM itself can give any negative or positive number.
 - `__NITSM83__` is defined, as 1, and only in nitsm83. `__RGBDS_MAJOR__`, `__RGBDS_MINOR__` and `__RGBDS_PATCH__` are 1, 0 and 4, so that source that asks for a version accepts it.
 
 ## 3. For code that's generated
@@ -259,11 +262,12 @@ To compare with a ROM from RGBDS, use `rgbfix -f hg -p 0` there. `rgbfix -v` wri
 
 Each of these compared nitsm83's output with that of RGBDS 1.0.4:
 
-- about 131,000 lines, every instruction's name with every pair of 53 operands, right and wrong: the same ones refused, and the same bytes for the rest;
-- test files for expressions, strings, symbols, macros, loops, sections and character maps: the same ROM, symbols and printed text;
-- 1,200 files of random sections, with and without `--tiny` and `--dmg`: the same ROM and symbols;
-- 52 public source files that weren't written for this: the same ROM and symbols;
-- a small original game that a member of the team is writing: the same ROM and symbols;
+- 195,352 lines, every instruction's name with every pair of 65 operands, right and wrong: the same 2,153 accepted, and the same bytes for each;
+- test files for arithmetic, fixed-point numbers, strings, symbols, macros, loops, sections and character maps: the same ROM, symbols and printed text;
+- 335 short sources, one for each odd case we could think of, and 3,000 more with something in them changed at random: the same ones refused, and the same result for the rest;
+- 1,200 files of random sections, with and without `--tiny`, `--dmg` and `--flat-wram`: the same ROM and symbols;
+- Carbon Core, a small original game by a member of the team, and [µCity](https://github.com/AntonioND/ucity), a city builder of 88 files: the same ROM and symbols;
+- 44 more public source files that weren't written for this: the same ROM and symbols;
 - the header, for each option and each kind of cartridge.
 
-They were run by hand, and are becoming part of the repository's own tests.
+All of them are in this repository's tests, and `scripts/test.sh` runs them.

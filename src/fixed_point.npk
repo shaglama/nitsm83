@@ -187,6 +187,7 @@ pub func:fixed_point = int64(Word:f, int64:first, int64:second, int64:bits) neve
         (Word.Fmod)  { pass raw from_float(raw remainder(x, y), bits); },
         (Word.Pow)   { pass raw from_float(raw raised(x, y), bits); },
         (Word.Log)   {
+            if (y == 1.0f64) { pass 2147483647i64; }        // no power of 1 gets anywhere
             if (x < 0.0f64 || y < 0.0f64) { pass 0i64; }
             flt64:zero = 0.0f64;
             flt64:over = is (x == 0.0f64) : -1.0f64 / zero : raw natural_log(x);

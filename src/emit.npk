@@ -83,11 +83,6 @@ pub func:fitted = uint8(Fit:fit, int64:v, int64:i, uint8:there) pure never fails
 
 // --- bytes --------------------------------------------------------------------------------------
 
-func:need_section = NIL(Asm->:a) {
-    if (a.place.section < 0i32) { relay refuse(a, "this has to be in a SECTION, and none has begun"); }
-    pass NIL;
-};
-
 func:grow = NIL(int64:end_at, Section->:s) never fails {
     if (end_at > s.size) { s.size = end_at; }
     pass NIL;
@@ -106,7 +101,7 @@ func:advance = NIL(Asm->:a, int64:n) never fails {
 };
 
 pub func:in_rom = bool(Asm->:a) {
-    relay need_section(a);
+    relay need_section(a, a.here, "this");
     Area:r = raw area(a, a.sections[a.place.section => int64].region);
     pass r.in_rom;
 };
@@ -130,7 +125,7 @@ pub func:put = NIL(Asm->:a, int64:v) {
 
 // `n` bytes of nothing in particular.
 pub func:reserve = NIL(Asm->:a, int64:n) {
-    relay need_section(a);
+    relay need_section(a, a.here, "this");
     if (n < 0i64) { relay refuse(a, `space can't be &{n} bytes long`); }
     if (n > 800000hexi64) { relay refuse(a, `&{n} bytes are more than any cartridge has`); }
     if (relay in_rom(a)) {
@@ -182,7 +177,7 @@ pub func:place_label = NIL(Asm->:a, int32:index, Loc:loc) {
 };
 
 pub func:define_label = NIL(Asm->:a, Span:written, bool:exported, Loc:loc) {
-    if (a.place.section < 0i32) { relay refuse_at(a, loc, "a label has to be in a SECTION, and none has begun"); }
+    relay need_section(a, loc, "a label");
     Span:name = relay full_name(a, written);
     int64:dots = 0i64;
     for (int64:i in 0i64...name.len) { if (a.pool[name.at + i] == 46u8) { dots = dots + 1i64; } }
@@ -193,7 +188,7 @@ pub func:define_label = NIL(Asm->:a, Span:written, bool:exported, Loc:loc) {
     Symbol:s = a.symbols[index => int64];
     if (s.what != What.Unknown) { relay already(a, loc, s); }
     relay place_label(a, index, loc);
-    if (exported) { a.symbols[index => int64].exported = true; }
+    if (exported || a.share_all) { a.symbols[index => int64].exported = true; }
     if (dots == 0i64) { a.place.scope = index; a.place.local = -1i32; }
     else { a.place.local = index; }
     pass NIL;
@@ -228,6 +223,9 @@ pub func:constrain = NIL(Asm->:a, int32:section, Wanted:w, int64:at, Loc:loc) {
             relay refuse_at(a, loc, `&{raw region_name(a.sections[s].region)} goes from &{raw hex(r.start)} to &{raw hex(r.start + r.size - 1i64)}, and &{raw hex(w.org)} isn't in it`);
         }
         int64:org = w.org - at;
+        if (org < r.start) {
+            relay refuse_at(a, loc, `the section "&{name}" can't go on at &{raw hex(w.org)}: there are &{raw bytes(at)} of it already`);
+        }
         if (a.sections[s].org >= 0i64 && a.sections[s].org != org) {
             relay refuse_at(a, loc, `the section "&{name}" is at &{raw hex(a.sections[s].org)} already`);
         }

@@ -151,7 +151,7 @@ func:show_bank = NIL(Asm->:a, NioW->:out, List<int64>->:order, int64:from, int64
     for (int64:i in from...to) { used = used + a.sections[(<-order)[i]].size; }
     string:bank = is (r.first_bank == r.last_bank) : "" : `, bank &{a.sections[first].bank}`;
     relay nio_line(out, "");
-    relay nio_line(out, `&{raw region_name(region)}&{bank}: &{used} bytes used, &{r.size - used} free`);
+    relay nio_line(out, `&{raw region_name(region)}&{bank}: &{raw bytes(used)} used, &{r.size - used} free`);
     int64:at = r.start;
     for (int64:i in from...to) {
         int64:s = (<-order)[i];

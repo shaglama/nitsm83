@@ -37,13 +37,16 @@ pub func:values = NIL(Asm->:a, Fit:fit) {
 pub func:space = NIL(Asm->:a, Loc:loc) {
     Token:t = relay look(a, true);
     int64:count = 0i64;
-    if (t.tok == Tok.Keyword && t.word == Word.Align) {
+    bool:aligned = t.tok == Tok.Keyword && t.word == Word.Align;
+    if (aligned) {
         a.peeked = false;
         count = relay space_to_align(a, loc);
     } else { count = relay known_here(a); }
-    if (!(relay took(a, Tok.Comma)) || relay no_more(a)) { pass relay reserve(a, count); }
+    if (count < 0i64 || count > 800000hexi64) { relay refuse_at(a, t.loc, `space can't be &{count} bytes long`); }
+    if (!(relay took(a, Tok.Comma))) { pass relay reserve(a, count); }
+    // RGBASM takes a comma with nothing after it here, and not after a number.
+    if (aligned && relay no_more(a)) { pass relay reserve(a, count); }
     relay need_rom(a);
-    if (count < 0i64 || count > 800000hexi64) { relay refuse_at(a, loc, `space can't be &{count} bytes long`); }
     List<Num>:filler = raw list_init::<Num>(4i64);
     while (true) unbounded {                    // to the end of the line at most
         drop list_push(@filler, relay number_here(a));

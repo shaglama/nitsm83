@@ -36,3 +36,7 @@ fetch_commit() {
     fi
     [ "$(git -C "$3" rev-parse HEAD)" = "$2" ] || die "$3 is not at $2"
 }
+
+# RGBDS, to compare with: the folder it's in, with a / at the end, or nothing for the PATH.
+RGBDS=${RGBDS:-}
+RGBDS_VERSION=v1.0.4

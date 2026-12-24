@@ -1,0 +1,3 @@
+MACRO db1
+PRINTLN "pre"
+ENDM

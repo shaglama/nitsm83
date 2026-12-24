@@ -186,6 +186,14 @@ pub func:pc = Num(Asm->:a) {
     pass raw address(a, a.place.section, a.place.at);
 };
 
+// What __SCOPE__ stands for: the name of the label that's in force, `..` for a local
+// one and `.` for another.
+pub func:scope_dots = Span(Asm->:a) never fails {
+    int64:from = raw begin_text(a);
+    drop add_string(a, is (a.place.local >= 0i32) : ".." : (is (a.place.scope >= 0i32) : "." : ""));
+    pass raw end_text(a, from);
+};
+
 func:show_symbol = Span(Asm->:a, Span:format, bool:has_format, Span:name) {
     Format:f = raw plain_format();
     if (has_format) {
@@ -194,9 +202,9 @@ func:show_symbol = Span(Asm->:a, Span:format, bool:has_format, Span:name) {
         f = given ?? f;
     }
     int64:from = raw begin_text(a);
+    if (name.len == 0i64) { relay refuse(a, "a symbol's name belongs between { and }"); }
     if (raw reads(a, name, "__SCOPE__")) {
-        drop add_string(a, is (a.place.local >= 0i32) : ".." : (is (a.place.scope >= 0i32) : "." : ""));
-        pass raw end_text(a, from);
+        pass raw scope_dots(a);
     }
     Num:v = raw number(0i64);
     if (raw reads(a, name, "@")) { v = relay pc(a); }

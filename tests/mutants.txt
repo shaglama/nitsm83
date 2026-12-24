@@ -1,0 +1,150 @@
+# Ways to break nitsm83, for scripts/mutants.sh: FILE :: OLD ==> NEW, where OLD is found
+# once in the file. Each has to be noticed by a gate.
+
+# what an expression comes to
+src/arith.npk :: pass is (low > 2147483647i64) ==> pass is (low > 2147483646i64)
+src/arith.npk :: { pass q - 1i64; } ==> { pass q; }
+src/arith.npk :: { pass r + y; } ==> { pass r; }
+src/arith.npk :: if (by < 0i64 || by > 31i64) { pass 0i64; } ==> if (by < 0i64 || by > 30i64) { pass 0i64; }
+src/arith.npk :: { pass is (from < 0i64) : -1i64 : 0i64; } ==> { pass 0i64; }
+src/arith.npk :: is (zero) : raw unsigned(x) : x; ==> x;
+src/arith.npk :: { n = i + 1i64; } ==> { n = i; }
+src/arith.npk :: pass 32i64; ==> pass 31i64;
+src/arith.npk :: (Op.High)       { pass (x >> 8i64) & 0FFhexi64; } ==> (Op.High)       { pass x >> 8i64; }
+src/arith.npk :: (Op.Not)        { pass raw truth(x == 0i64); } ==> (Op.Not)        { pass raw truth(x != 0i64); }
+src/arith.npk :: is (y < 0i64) : raw right(x, -y, false) : raw left(x, y) ==> raw left(x, y)
+src/arith.npk :: (Op.LessEqual)      { pass raw truth(x <= y); } ==> (Op.LessEqual)      { pass raw truth(x < y); }
+src/arith.npk :: (Op.Both)           { pass raw truth(x != 0i64 && y != 0i64); } ==> (Op.Both)           { pass raw truth((x & y) != 0i64); }
+src/arith.npk :: if (op == Op.Power) { pass y < 0i64; } ==> if (op == Op.Power) { pass false; }
+src/expr.npk :: (Op.Plus, Op.Minus) { pass 4i64; } ==> (Op.Plus, Op.Minus) { pass 5i64; }
+src/expr.npk :: (Op.And, Op.Or, Op.Xor) { pass 5i64; } ==> (Op.And, Op.Or, Op.Xor) { pass 3i64; }
+src/expr.npk :: is (r == 8i64) : r - 1i64 : r ==> r
+src/expr.npk :: fixed int64:UNARY = 7i64; ==> fixed int64:UNARY = 8i64;
+src/expr.npk :: (Op.Both)         { pass 2i64; } ==> (Op.Both)         { pass 1i64; }
+
+# fixed-point numbers
+src/fixed_point.npk :: n - 1i64; rest = rest + 1.0f64; ==> n - 1i64; rest = rest;
+src/fixed_point.npk :: n + 1.0f64)); ==> n + 2.0f64));
+src/fixed_point.npk :: if (v > 1.0f64) { pass 0.25f64 ==> if (v > 1.0f64) { pass 0.5f64
+src/fixed_point.npk :: (is (y < 0.0f64) : -0.5f64 : 0.5f64) ==> 0.5f64
+src/fixed_point.npk :: if ((left & 1i64) == 1i64) { r = r * base; } ==> r = r * base;
+src/fixed_point.npk :: pass is (w > x) : w - 1.0f64 : w; ==> pass w;
+src/fixed_point.npk :: is (x < 0.0f64) : -(raw floor(0.5f64 - x)) : raw floor(x + 0.5f64) ==> raw floor(x + 0.5f64)
+src/fixed_point.npk :: : -2147483648i64 : 2147483647i64; ==> : 0i64 : 0i64;
+src/fixed_point.npk :: raw remainder(x, y), bits ==> raw remainder(y, x), bits
+src/fixed_point.npk :: 0.25f64 - raw arc_sine(x) ==> 0.5f64 - raw arc_sine(x)
+
+# instructions
+src/instructions.npk :: (Word.Bc) { pass 0i64; }, (Word.De) { pass 1i64; } ==> (Word.Bc) { pass 1i64; }, (Word.De) { pass 0i64; }
+src/instructions.npk :: raw cond_code(t.word) ^ (times & 1i64) ==> raw cond_code(t.word)
+src/instructions.npk :: is (high) : code : code + 1i64 ==> is (high) : code + 1i64 : code
+src/instructions.npk :: 80hexi64 + which * 8i64 + o.code ==> 88hexi64 + which * 8i64 + o.code
+src/instructions.npk :: 0C6hexi64 + which * 8i64 ==> 0C6hexi64 + which * 16i64
+src/instructions.npk :: 0E8hexi64, y, Fit.Offset ==> 0E8hexi64, y, Fit.Byte
+src/instructions.npk :: 03hexi64 + x.code * 16i64 + down * 8i64 ==> 03hexi64 + x.code * 16i64 + down
+src/instructions.npk :: if (x.form == Form.AtHl && y.form == Form.AtHl) { pass false; } ==> if (false) { pass false; }
+src/instructions.npk :: if (o.form == Form.Byte && o.code == 1i64) { pass 3i64; } ==> if (o.form == Form.Byte && o.code == 1i64) { pass 2i64; }
+src/instructions.npk :: relay pc(a), raw number(2i64) ==> relay pc(a), raw number(1i64)
+src/instructions.npk :: relay code_with(a, 08hexi64, x, Fit.Word) ==> relay code_with(a, 08hexi64, x, Fit.Byte)
+src/instructions.npk :: relay code_with(a, 0F0hexi64, y, Fit.HighPage) ==> relay code_with(a, 0F0hexi64, y, Fit.Byte)
+src/instructions.npk :: if (o.form == Form.AtHld) { pass 30hexi64; } ==> if (o.form == Form.AtHld) { pass 20hexi64; }
+src/instructions.npk :: (Word.Swap) { pass relay rotate(a, 6i64, x); } ==> (Word.Swap) { pass relay rotate(a, 7i64, x); }
+src/instructions.npk :: relay code(a, 10hexi64); relay code(a, 0i64); ==> relay code(a, 10hexi64);
+src/instructions.npk :: if (w == Word.Jp && x.form == Form.AtHl) { pass ": it's jp hl"; } ==> if (false) { pass ": it's jp hl"; }
+src/instructions.npk :: if (next.op == Op.Minus) { n = raw one(a, Op.Negate, n); } ==> if (false) { n = raw one(a, Op.Negate, n); }
+
+# bytes and labels
+src/emit.npk :: a.place.at - 1i64 : a.place.at; ==> a.place.at : a.place.at;
+src/emit.npk :: a.place.load >= 0i32) : a.place.load_at : a.place.at; ==> a.place.load < 0i32) : a.place.load_at : a.place.at;
+src/emit.npk :: a.place.load_at = a.place.load_at + n; ==> a.place.load_at = a.place.load_at;
+src/emit.npk :: if (exported || a.share_all) ==> if (exported)
+src/emit.npk :: { a.place.scope = index; a.place.local = -1i32; } ==> { a.place.scope = index; }
+src/emit.npk :: if (dots > 1i64 || ==> if (dots > 2i64 ||
+src/emit.npk :: if (org < r.start) { ==> if (false) {
+src/emit.npk :: int64:to = (w.align_to - at) & mask; ==> int64:to = w.align_to & mask;
+src/emit.npk :: if (how == DOUBTFUL) { relay warn_at(a, loc, raw misfit(fit, n.value)); } ==> if (false) { relay warn_at(a, loc, raw misfit(fit, n.value)); }
+src/data.npk :: filler[i % filler.count] ==> filler[0i64]
+src/data.npk :: a.pool[content.at + from + i] ==> a.pool[content.at + i]
+src/data.npk :: if (count > content.len - from) { ==> if (false) {
+src/state.npk :: if (a.place.refused) { fail Refused; } ==> if (false) { fail Refused; }
+
+# text
+src/lexer.npk :: if (v > 4294967295i64) ==> if (v > 4294967296i64)
+src/lexer.npk :: if (gap) { relay refuse( ==> if (false) { relay refuse(
+src/lexer.npk :: (over * scale * 2i128 + under) ==> (over * scale * 2i128)
+src/lexer.npk :: relay no_word_before_dot(a, t.text, t.loc); ==> a.pastes = a.pastes;
+src/charmap.npk :: if (n > left) { n = left; } ==> if (n > left) { n = left - 1i64; }
+src/charmap.npk :: if (key.len > a.maps[m].longest) ==> if (key.len < a.maps[m].longest)
+src/charmap.npk :: (b < 0E0hexu8) : 2i64 ==> (b < 0E0hexu8) : 1i64
+src/charmap.npk :: if (m.map == map && raw same ==> if (raw same
+src/format.npk :: (last & 1i64) == 1i64 ==> (last & 1i64) == 0i64
+src/format.npk :: is (f.zeros) : from + sign_length : from; ==> from;
+src/format.npk :: digits[i] == 9i64 ==> digits[i] == 8i64
+src/format.npk :: is (small) : 87i64 : 55i64 ==> is (small) : 55i64 : 87i64
+src/format.npk :: f.fraction : 5i64); ==> f.fraction : 4i64);
+src/format.npk :: if (f.left) { ==> if (!f.left) {
+src/format.npk :: (TAB)         { drop add_char(a, BACKSLASH); drop add_char(a, 116i64); } ==> (TAB)         { drop add_char(a, c); }
+src/expr.npk :: if (!last) { pass i; } ==> if (last) { pass i; }
+src/expr.npk :: { pass base - 1i64; } ==> { pass -1i64; }
+src/expr.npk :: is (start > 0i64) : start - 1i64 : start ==> start
+src/expr.npk :: if (i < 0i64) { i = i + it.value_count; } ==> if (false) { i = i + it.value_count; }
+src/expr.npk :: if (t.word == Word.CharSub && i > 0i64) { i = i - 1i64; } ==> if (false) { i = i - 1i64; }
+src/expr.npk :: pass raw compare(s.len, other.len); ==> pass 0i64;
+src/expr.npk :: if (a.sections[s => int64].finished) { pass raw number(a.sections[s => int64].size); } ==> if (true) { pass raw number(a.sections[s => int64].size); }
+
+src/expr.npk :: { pass is (i < 0i64) : 0i64 : i; } ==> { pass i; }
+src/lexer.npk :: pass relay took(a, Tok.Comma) && !(relay at_end(a)); ==> pass relay took(a, Tok.Comma);
+
+# what's read more than once, or not at all
+src/blocks.npk :: (f.word == Word.Rept || f.word == Word.For) ==> f.word == Word.Rept
+src/blocks.npk :: (Word.If) { drop list_push(@a.conds, Cond{ taken: true, at_once: false, had_else: false, is_error: false, loc: raw next_loc(a) }); }, ==> (Word.If) { },
+src/blocks.npk :: a.conds.count > first ==> false
+src/blocks.npk :: if (!last) { a.conds[c].at_once = false; } ==> if (!last) { }
+src/blocks.npk :: relay come_to_else(a, false, a.here); ==> relay come_to_else(a, true, a.here);
+src/blocks.npk :: if (a.conds.count <= a.top.conds) { relay ==> if (a.conds.count <= 0i64) { relay
+src/blocks.npk :: if (yes) { a.conds[c].taken = true; } ==> if (yes) { }
+src/blocks.npk :: if (a.conds[c].taken) { relay pass_branch(a); } ==> if (!a.conds[c].taken) { relay pass_branch(a); }
+src/blocks.npk :: if (c == COMMA && deep == 0i64) ==> if (c == COMMA)
+src/blocks.npk :: if (!last || arg.len > 0i64) ==> if (true)
+src/blocks.npk :: if (!(raw is_blank(c))) { solid = a.scratch.count; } ==> solid = a.scratch.count;
+src/blocks.npk :: a.calls[call].shifted = now; ==> a.calls[call].shifted = by;
+src/blocks.npk :: a.expanding = false;                        // `\\1` isn't an argument ==> a.expanding = true;
+src/blocks.npk :: f.tag = raw new_tag(a); ==> f.tag = a.top.tag;
+
+# sections and where they go
+src/layout.npk :: (a.sections[s].align_to - from) & mask ==> (0i64 - from) & mask
+src/layout.npk :: if (at + size <= start) { pass Spot ==> if (at + size < start) { pass Spot
+src/layout.npk :: is (at + size <= r.start + r.size) ==> is (at + size < r.start + r.size)
+src/layout.npk :: pass p > q; ==> pass p < q;
+src/layout.npk :: { pass hard_p > hard_q; } ==> { pass hard_p < hard_q; }
+src/layout.npk :: is (banked) : 4i64 : 0i64; ==> is (banked) : 1i64 : 0i64;
+src/layout.npk :: && raw home(a, region) == region; ==> ;
+src/layout.npk :: { pass n + 2i64; } ==> { pass n + 1i64; }
+src/layout.npk :: if (region != a.sections[s].region) { ==> if (false) {
+src/layout.npk :: org + size > r.start + r.size ==> org + size > r.start + r.size + 1i64
+src/layout.npk :: { pass a.sections[p].size > a.sections[q].size; } ==> { pass a.sections[p].size < a.sections[q].size; }
+src/regions.npk :: 7Fhexi64 ==> 80hexi64
+src/link.npk :: if (!s.exported) { continue; } ==> if (false) { continue; }
+src/link.npk :: a.symbols[i].from_file = -1i32; ==> a.symbols[i].from_file = a.symbols[i].from_file;
+src/link.npk :: if (raw impossible(n.op, y.value)) ==> if (false)
+src/link.npk :: if (op == Op.BankOfSymbol) ==> if (op == Op.BankOfSection)
+src/link.npk :: else if (v.value == 0i64) { ==> else if (v.value == 1i64) {
+src/link.npk :: if (how == WRONG) { pass relay error_at(a, p.loc, raw misfit(p.fit, v.value)); } ==> if (false) { pass relay error_at(a, p.loc, raw misfit(p.fit, v.value)); }
+src/link.npk :: int64:banks = is (a.tiny) : 2i64 : 1i64; ==> int64:banks = 1i64;
+src/link.npk :: org < 0150hexi64 && ==> org < 0100hexi64 &&
+
+# the header
+src/header.npk :: { pass 11i64; } ==> { pass 12i64; }
+src/header.npk :: is (h.color >= 0i64) : 15i64 : 16i64; ==> 16i64;
+src/header.npk :: while (size < rom.count) ==> while (size <= rom.count)
+src/header.npk :: in 0134hexi64..014Chexi64 ==> in 0134hexi64...014Chexi64
+src/header.npk :: if (i != 014Ehexi64 && i != 014Fhexi64) ==> if (i != 014Fhexi64)
+src/header.npk :: drop put_byte(rom, 014Bhexi64, h.old_maker); ==> drop put_byte(rom, 014Ahexi64, h.old_maker);
+
+# what's told
+src/report.npk :: is (v < 100hexi64) : 2i64 ==> is (v < 1000hexi64) : 2i64
+src/report.npk :: raw entry_before(a, (<-list)[child], (<-list)[child + 1i64]) ==> raw entry_before(a, (<-list)[child + 1i64], (<-list)[child])
+src/report.npk :: if (org > at) { ==> if (false) {
+src/report.npk :: a.sections[section].org + s.value, 4i64 ==> s.value, 4i64
+src/state.npk :: if (t.up >= 0i32 && !t.quiet && !between) { ==> if (t.up >= 0i32 && !between) {
+src/state.npk :: count > 12i64 && ==> count > 200i64 &&

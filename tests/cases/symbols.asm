@@ -1,0 +1,73 @@
+DEF A1 EQU 5
+DEF V1 = 6
+DEF V1 += 2
+DEF V1 *= 3
+DEF V1 -= 1
+DEF V1 /= 2
+DEF V1 %= 7
+DEF V1 <<= 3
+DEF V1 |= 1
+DEF V1 ^= 3
+DEF V1 &= $ff
+DEF V1 >>= 1
+ PRINTLN "{A1} {V1}"
+REDEF A1 EQU 7
+REDEF S1 EQUS "x"
+REDEF S1 EQUS "{S1}y"
+ PRINTLN "{A1} {S1}"
+RSRESET
+DEF F_A RB 1
+DEF F_B RW 2
+DEF F_C RL
+DEF F_SIZE RB 0
+ PRINTLN "{F_A} {F_B} {F_C} {F_SIZE} {_RS}"
+RSSET 10
+DEF F_D RB
+ PRINTLN "{F_D} {_RS}"
+DEF pre{d:A1}post EQU 3
+ PRINTLN pre7post
+DEF #load EQU 9
+ PRINTLN #load
+PURGE A1, V1
+ PRINTLN DEF(A1), DEF(V1)
+EXPORT DEF EX EQU 4
+CHARMAP "A", 1
+CHARMAP "AB", 2, 3
+CHARMAP "é", $80
+NEWCHARMAP other
+CHARMAP "A", 9
+SECTION "c", ROM0
+ db "A"
+ SETCHARMAP main
+ db "AABéz"
+ PUSHC other
+ db "A"
+ POPC
+ db "A"
+ db CHARLEN("AABé"), 'A'
+ PRINTLN CHARLEN("AAB"), CHARSIZE("AB"), CHARVAL("AB", 1), INCHARMAP("A"), INCHARMAP("z"), CHARCMP("A", "AB")
+ PRINTLN CHARVAL("A")
+ dw "AB"
+NEWCHARMAP third, main
+ db "AB"
+PUSHO
+ OPT b.X, g.oOX, p$aa, Q8
+ db %..XX..XX
+ dw `..ooOOXX
+ ds 2
+ dl 1.5
+POPO
+ db %00110011
+ ds 2
+ dl 1.5
+ STATIC_ASSERT 1 == 1
+ ASSERT WARN, 1, "x"
+ INCBIN "five.bin"
+ INCBIN "five.bin", 2
+ INCBIN "five.bin", 1, 2
+ INCLUDE "some.inc"
+ db __RGBDS_MAJOR__, __RGBDS_MINOR__, __RGBDS_PATCH__
+ PRINTLN "{__RGBDS_VERSION__}"
+lbl0:
+ PRINTLN SECTION(@), SECTION(lbl0)
+lbl::

@@ -1,0 +1,19 @@
+# NAME, then the source files and what to assemble them with (see scripts/results.sh)
+expressions expressions.asm
+strings strings.asm
+symbols symbols.asm
+functions functions.asm
+macros macros.asm
+sections sections.asm
+files files-1.asm files-2.asm
+options options.asm -D FOO -DBAR=x -P before.inc binary=.X gfx=.oOX precision=8 pad=7 flat
+limits limits.asm
+program program.asm
+program-tiny program.asm tiny dmg pad=255
+arithmetic arithmetic.asm
+fixed-point fixed-point.asm
+two-banks two-banks.asm
+share share-1.asm share-2.asm share
+no-share share-1.asm share-2.asm
+past-end past-end.asm
+large-maps large-maps.asm

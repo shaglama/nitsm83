@@ -42,7 +42,7 @@ pub func:as_number = Num(Asm->:a, Value:v) {
     List<int64>:values = raw list_init::<int64>(4i64);
     drop convert(a, v.text, @values);
     if (values.count != 1i64) {
-        relay refuse_at(a, v.loc, `a string is a number only when it stands for one, and this one stands for &{values.count}`);
+        relay refuse_at(a, v.loc, `a number belongs here, and this string stands for &{values.count} of them`);
     }
     pass raw number(values[0i64]);
 };
@@ -65,7 +65,10 @@ func:reason = string(Asm->:a, int32:node) never fails {
             pass `it depends on where the section "&{raw text_of(a, a.sections[n.a => int64].name)}" goes, which isn't known until everything has its place`;
         },
         (Op.BankOfSection, Op.SizeOfSection, Op.StartOfSection) {
-            pass "it depends on a section that isn't finished, or has no place yet";
+            Span:name = Span{ at: n.value, len: n.a => int64 };
+            string:which = raw text_of(a, name);
+            if (raw find_section(a, name) < 0i32) { pass `there is no section "&{which}" yet`; }
+            pass `it depends on the section "&{which}", which isn't finished or has no place yet`;
         },
         (Op.Number) { pass ""; },
         (*) {
@@ -85,8 +88,8 @@ pub func:must_know = int64(Asm->:a, Num:n, Loc:loc) {
 // --- operators --------------------------------------------------------------------------------------
 
 func:rank = int64(Token:t) pure never fails {
-    if (t.tok == Tok.Same || t.tok == Tok.NotSame) { pass 3i64; }
-    if (t.tok == Tok.Glue) { pass 4i64; }
+    if (t.tok == Tok.Same || t.tok == Tok.NotSame) { pass 9i64; }
+    if (t.tok == Tok.Glue) { pass 10i64; }
     if (t.tok != Tok.Operator) { pass 0i64; }
     pick (t.op) {
         (Op.Either)       { pass 1i64; },
@@ -178,6 +181,12 @@ pub func:after_nots = Value(Asm->:a, int64:times, Loc:loc) {
 };
 
 pub func:want_text = Span(Asm->:a, Value:v) {
+    if (!v.is_text && !v.num.known) {
+        Node:n = a.nodes[v.num.node => int64];
+        if (n.op == Op.Symbol) {
+            relay refuse_at(a, v.loc, `a string belongs here, and "&{raw text_of(a, a.symbols[n.a => int64].name)}" isn't one`);
+        }
+    }
     if (!v.is_text) { relay refuse_at(a, v.loc, "a string belongs here, and this is a number"); }
     pass v.text;
 };
@@ -255,7 +264,7 @@ pub func:nearby_symbol = int32(Asm->:a, int64:index) never fails {
 
 func:nearby_label = Num(Asm->:a, int64:n) {
     int64:index = is (n < 0i64) : a.nearby_seen + n : a.nearby_seen + n - 1i64;
-    if (index < 0i64) { relay refuse(a, `there are only &{a.nearby_seen} labels without a name above`); }
+    if (index < 0i64) { relay refuse(a, `this goes too far back: only &{a.nearby_seen} labels without a name come before it`); }
     if (n > 100000i64) { relay refuse(a, "that's a long way off"); }
     pass raw symbol_value(a, raw nearby_symbol(a, index));
 };
@@ -319,6 +328,7 @@ func:call = Value(Asm->:a, Token:t) {
             if (name.tok != Tok.Name) { relay refuse_at(a, name.loc, `a name belongs here, not &{raw shown(a, name)}`); }
             if (raw reads(a, name.text, "_NARG")) { pass raw of_int(is (a.top.call >= 0i32) : 1i64 : 0i64, t.loc); }
             if (raw reads(a, name.text, "_RS")) { pass raw of_int(1i64, t.loc); }
+            if (raw reads(a, name.text, "__SCOPE__")) { pass raw of_int(is (a.place.section >= 0i32) : 1i64 : 0i64, t.loc); }
             int32:s = raw find(a, relay full_name(a, name.text));
             bool:there = false;
             if (s >= 0i32) { there = a.symbols[s => int64].what != What.Unknown; }
@@ -495,6 +505,9 @@ func:find_text = int64(Asm->:a, Span:s, Span:sub, int64:from, bool:last) never f
     pass found;
 };
 
+// An index that's still negative means the first.
+func:before_first = int64(int64:i) pure never fails { pass is (i < 0i64) : 0i64 : i; };
+
 func:compare = int64(int64:x, int64:y) pure never fails { pass is (x < y) : -1i64 : (is (x > y) : 1i64 : 0i64); };
 
 func:number_from_text = int64(Asm->:a, Token:t) {
@@ -527,7 +540,8 @@ func:number_from_text = int64(Asm->:a, Token:t) {
             }
             if (i < 0i64 || i >= it.value_count) {
                 relay warn_at(a, t.loc, `"&{raw text_of(a, s)}" stands for only &{it.value_count}`);
-                pass 0i64;
+                i = raw before_first(i);        // as with a string, below
+                if (i >= it.value_count) { pass 0i64; }
             }
             pass a.map_values[it.first_value + i];
         },
@@ -536,7 +550,8 @@ func:number_from_text = int64(Asm->:a, Token:t) {
             if (i < 0i64) { i = i + s.len; }
             if (i < 0i64 || i >= s.len) {
                 relay warn_at(a, t.loc, `this string has only &{s.len} bytes`);
-                pass 0i64;
+                i = raw before_first(i);
+                if (i >= s.len) { pass 0i64; }
             }
             pass a.pool[s.at + i] => int64;
         },
@@ -663,7 +678,8 @@ func:char_entry = Span(Asm->:a, Token:t, Span:s, int64:n) {
     int64:k = is (n < 0i64) : n + count : n;
     if (k < 0i64 || k >= count) {
         relay warn_at(a, t.loc, `this string has only &{count} characters`);
-        pass raw nothing();
+        k = raw before_first(k);
+        if (k >= count) { pass raw nothing(); }
     }
     pass raw part(s, starts[k], starts[k + 1i64]);
 };

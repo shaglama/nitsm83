@@ -1,0 +1,261 @@
+== expressions
+ROM 4fe7b59af6de3b665b67788cc2f99892ab827efae3a467342b3bb4e3bc8e5bfe
+1 + 2 * 3 = $7
+(1 + 2) * 3 = $9
+-7 / 2 = $FFFFFFFC
+-7 % 2 = $1
+7 % -2 = $FFFFFFFF
+2 ** 3 ** 2 = $200
+-2 ** 2 = $FFFFFFFC
+1 << 33 = $0
+1 << -1 = $0
+-8 >>> 1 = $7FFFFFFC
+-8 >> 1 = $FFFFFFFC
+~5 & $f0 = $F0
+5 | 2 ^ 7 = $0
+!0 + !5 = $1
+1 < 2 == 1 = $1
+3 > 2 && 0 || 1 = $1
+1 == 1 != 0 = $1
+5 - 3 - 1 = $1
+100 / 7 * 7 = $62
+HIGH($1234) + LOW($1234) = $46
+BITWIDTH(0) = $0
+BITWIDTH(255) = $8
+TZCOUNT(0) = $20
+TZCOUNT(40) = $3
+%1010_1010 = $AA
+&17 = $F
+0x1f + 0b11 + 0o17 = $31
+$FFFF_FFFF = $FFFFFFFF
+`01233210 = $3C5A
+'A' = $41
+'\n' + 1 = $B
+1.5 = $18000
+3.25q8 = $340
+MUL(1.5, 2.5) = $3C000
+DIV(5.0, 2.0) = $28000
+DIV(1.0, 0.0) = $7FFFFFFF
+DIV(-1.0, 0.0) = $80000000
+FMOD(5.5, 2.0) = $18000
+FMOD(-5.5, 2.0) = $FFFE8000
+POW(2.0, 10.0) = $4000000
+POW(2.0, 0.5) = $16A0A
+LOG(8.0, 2.0) = $30000
+ROUND(1.5) = $20000
+ROUND(-1.5) = $FFFE0000
+CEIL(1.2) = $20000
+FLOOR(-1.2) = $FFFE0000
+SIN(0.125) = $B505
+COS(0.125) = $B505
+TAN(0.125) = $10000
+ASIN(0.5) = $1555
+ACOS(0.5) = $2AAB
+ATAN(1.0) = $2000
+ATAN2(1.0, -1.0) = $6000
+MUL(1.5q8, 2.0q8, 8) = $300
+ISCONST(5) = $1
+DEF(foo) = $0
+DEF(foo) = $1
+2 * -3 = $FFFFFFFA
+-(-3) = $3
+- - 3 = $3
++5 = $5
+0 - 1 >>> 28 = $0
+6 & 3 == 2 = $1
+1 + 1 << 3 = $9
+2 ** 0 = $1
+0 ** 0 = $1
+== strings
+ROM 4fe7b59af6de3b665b67788cc2f99892ab827efae3a467342b3bb4e3bc8e5bfe
+$C$3$4
+abcxy
+ABCXYZ1abcxyz1
+el|ello|ll|c
+$1$3$FFFFFFFF
+$FFFFFFFF$1$0
+a--b--cba
+-5 4294967291 ff FF 101 10 str %
+00042|42   |+42|$ff|%101|&10|0000BEEF
+1.50000 1.26 2    3.142
+ab    |    ab|a\"b\n
+ba$62
+$1$1
+raw \n {s} \1
+multi
+line "quoted" text
+tab	here "q" \ { }
+$2A 42 2a 2A 00042 $2a 101010 $2A +42 42   | Hello, World Hello, World
+3.14159 3.142
+a$1b$FFFFFFFF
+no newline
+== symbols
+ROM bef8a0f50cd9751d059e71813bfffdcf8584e667af810a3703680bb8029b9a9b
+$5 $11
+$7 xy
+$0 $1 $5 $9 $9
+$A $B
+$3
+$9
+$0$0
+$2$2$3$1$0$FFFFFFFF
+$1
+v1.0.4
+cc
+00:0035 lbl
+00:0035 lbl0
+04 EX
+== functions
+ROM 1a1c030018917e8e2a3da5f4fffbac42c802f15ea2eceab6c77c116fc8d5e975
+ db "included"
+DEF fromInc = 1
+ db "
+ell$3$4b
+lbl lbl.loc ..
+$2$1$0
+$0$1
+1
+00:0000 lbl
+00:0000 ld
+00:0000 lbl.loc
+01:4003 farl
+== macros
+ROM 59db488f3fd6e00c11853a4aabbc9a5db2e880c0123aaeb998f9305247464b30
+m0 $0 
+m0 $1 1
+m0 $3 1,2,3
+m0 $3 "a,b",(1,2),c,d
+m0 $3 a b  c,,x
+m0 $1 ,
+m0 $1 1
+m0 $2 x,y
+1 of $3
+2 of $2
+3 of $1
+_u1
+in _u2
+in _u3
+_u1
+_u4
+in _u5
+in _u6
+_u4
+ten eleven eleven 9
+3
+3
+2
+5
+5
+5 3 1 -1
+inner 7
+m0 $2 a,[b]
+00 a
+01 a
+10 a
+11 a
+good
+tab	3
+
+x;y
+00:0000 Top
+00:0000 Top.l_u1
+00:0000 Top.l_u4
+== sections
+ROM 71541c0e20b95aa247abe9560824237559fc4097ef07e8709fc9c8c94be773ea
+00:0000 Zero
+00:001a Code
+00:0020 Code.end
+00:0025 P
+00:002b F1
+00:002c F2
+00:0150 Start
+00:0163 Subr
+00:0164 Subr.end
+01:5000 Far
+02:4000 Data
+02:4020 Aligned
+01:8000 vT
+01:a000 sSave
+00:c000 uA
+00:c000 uB
+00:c006 wBuf
+00:c016 wA
+00:c016 wBuf.end
+00:c017 wB
+00:c019 wC
+00:c01d wU1
+00:c01d wU2
+00:c01d wU3
+00:c01d wU4
+00:c022 wAfter
+03:d000 wCode
+03:d005 wCode.x
+00:fe00 oS
+00:ff80 hX
+== files
+ROM ed27c5bb1c900ed9f7dff71d7e6f7cd56561f4bc690f684113e4cab1dbad50e2
+00:0000 Main
+00:000a Local
+01:4000 Helper
+01:4005 Local
+00:c000 wO1
+00:c000 wO2
+00:c008 wShared
+07 K
+== options
+ROM a2d921d611b5a271cb19b8bd844ef65d1de1b440a56377593d99137aecb14c11
+1 x
+pre
+00:c000 wx
+== limits
+ROM f12b6ee9a600f85fcebdd718d187c7eb14c0089eca4d9ddd68e231bc6d77bd24
+30000
+symbols c5ac35742947519f76f7207fa55dbd8544a3413040a09903ae1659a73ba29103
+== program
+ROM d27b9f3106e3561320baec9b0d93627289338a95dbe088a63862ddb81983bd83
+00:0000 Main
+00:0003 Main.wait
+00:001e Main.clear
+00:0032 Main.stop
+00:0036 Copy
+00:003f Tile
+00:004f Tile.end
+00:c100 wDone
+00:c100 wStackTop
+== program-tiny
+ROM d4fbe78801c30367c3f38441f725696ba813736fa8e12d38251ebc7b9f8222c2
+00:0000 Main
+00:0003 Main.wait
+00:001e Main.clear
+00:0032 Main.stop
+00:0036 Copy
+00:003f Tile
+00:004f Tile.end
+00:c100 wDone
+00:c100 wStackTop
+== arithmetic
+ROM ab809097058911d94cfeb01ea8461f965d9afde51eab04f859bdf1493039a589
+== fixed-point
+ROM e47986b02ef15d6256cbee27a111f382edd5d47115a4dedc6534985f804fa297
+== two-banks
+ROM 2db31f588d2c7c0f9b31531f7291402ee6174d072f1306886c3b18fbbcfda4d5
+00:0150 Main
+ffffffff n7
+00 n8
+ff n1
+0100 n2
+0fff n3
+1000 n4
+ffff n5
+00010000 n6
+== share
+ROM b3349d85adabdd07be8876e08f3c8456077b0237e898b0be5831cf65ce3e9099
+00:0000 Two
+00:0004 One
+00:0006 One.x
+== no-share
+refused
+== past-end
+refused
+== large-maps
+ROM 821f0dda1a4492de795bf62cbed38934702c7ec1e4aff4a77afaf0973d658645

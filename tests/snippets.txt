@@ -1,0 +1,339 @@
+# Small sources, one to a line, `\n` between their lines. scripts/results.sh notes which
+# are refused, and what the others print and make.
+section "w",wram0\naa: ds 3\nalign 4,3\nbb: ds 1\nalign 8,4\ncc: ds 1
+section "w",wram0,align[4]\na: ds 3\nalign 4,2
+section "w",wram0,align[16,$c010]\naa: ds 3
+section "x",wram0,align[3,9]
+section "x",wram0\nds 3\nalign 3,9\nalign 0\nalign 17
+section "q",rom0\nds 1,9\nalign 3,-1\nxx: db 1
+macro m\nprintln _NARG, "[\\\\1]"\nendm\nmacro n\nm \\\\1\nendm\nn a\\\\,b\ndef q equs "x,y"\nm {q}\nm q
+macro mm\nprintln "[\\1][\\2]", _NARG\nendm\ndef cc equs "x,y"\nmm {cc},2\nmacro nn\nmm \\1\nendm\nnn p\\,q\nmm /* , */ a /* x */ b, #"r\\n"\n mm a;b\nmm a \\ \n  b, c
+assert 0\nassert warn, 0, "hey"\nassert fail, 0, "ho"\nassert fatal, 0, "hi"\nprintln 3
+SECTION "sa",ROM0[0]\nassert yy==0, "later"\nassert warn, yy==0, "later2"\nsection "b",rom0\nyy:\nassert fatal, yy==3\nassert yy==5
+SECTION "sa",ROM0[0]\nfoo\nfoo 5\nfoo: bar\nnop 5\n nop nop\n5\n)
+rept 3\nprintln "a"\nif 1\nbreak\nendc\nendr\nprintln "z"
+macro m\nbreak\nendm\nrept 3\nprintln "a"\nm\nendr
+charmap "a",1,2\ncharmap "ab",300\nSECTION "sa",ROM0[0]\ndb "a"\ndw "ab"\nnewcharmap zz\ndb "a"\npushc main\ndw "a"\npopc\nsetcharmap main\nnewcharmap yy, main\ndw "ab"
+charmap 'a',1
+charmap "a"
+newcharmap zz\nnewcharmap zz\nsetcharmap qq\npopc
+def xx += 5\ndef yy equ 5\ndef yy += 1\nredef zz equ 5\nredef z2 = 5\nredef z3 equs "a"\nprintln zz,z2,z3
+SECTION "a",ROM0[0]\n: nop\njr :-\n: : nop
+SECTION "sa",ROM0[0]\ndb 1, \\\\\n 2 ; hi\ndb 1, \\\\ ; there\n 3
+SECTION "a",ROM0[0]\ndb 1,,2
+SECTION "a",ROM0[0]\ndb 1,2,\ndw\ndl\ndb
+SECTION "a",ROM0[0]\ndw "ab",3\ndl "c"\ndb ("d")
+SECTION "a",ROM0[0]\ndb ""\ndb 5
+SECTION "a",ROM0[0]\ndef .x equ 1
+def _RS = 5\ndef x rb 2\nprintln x, _RS\ndef y rb -1\nprintln _RS
+def x equs "a%d", 5\nprintln "{x}"
+SECTION "a",ROM0[0]\nds 3, "ab"\nds 2,'c'\nds 5,1,2,
+SECTION "a",ROM0[0]\ndb 1\nds align[4], 7\nds align[2,1],9
+SECTION "a",ROM0[0]\nds 3,x\nx:
+section "q",romx,align[2,1]\nds 1,9\nds align[4]\nxx: db 1\nds align[3,2],7\nyy:db 5\nds align[2,1]\nzz:db 1
+section "q",rom0\nds 1,9\nds align[4],8\nxx: db 1\nds align[3,2],7\nyy:db 5\nds align[2,1]\nzz:db 1
+SECTION "sa",ROM0[0]\nnop\nendsection\nnop
+nop\ndb 1\nxx: nop
+endsection\nendl\nendu\nnextu\npops\npopo\npopc
+if 1\nprintln 1\nelse\nprintln 2\nelif 1\nprintln 3\nelse\nprintln 4\nendc
+def aa equ 5\ndef aa equ 6\nredef aa equ 7\nprintln aa\nredef aa = 8\ndef bb = 3\nredef bb equ 9\ndef cc equs "q"\nredef cc equs "z"\ndef cc equs "zq"
+export xx\ndef xx equ 5\nSECTION "sa",ROM0[0]\nexport def yy equ 6\nzz::\nexport nope
+def ss equs "a"\nexport ss\nmacro mm\nendm\nexport mm
+warn "a"\nfail "b", 5\nfail "c"\nprintln 5
+fail 5
+for v,5,0,-2\nprintln v\nendr\nprintln v\nfor v,3,1\nendr\nprintln v\nfor v,1,5,0\nprintln 77\nendr\nprintln v\nrept 0\nprintln 5\nendr\nrept -1\nprintln 9\nendr
+if 0\nx: if 1\nendc\nprintln 3\nendc
+macro m\nif 1\nendm\nm\nendc
+if 0\n/* endc\n*/\ndb "\nendc "\nprintln 5\nendc\nprintln 6
+if xx\nprintln 1\nelse\nprintln 2\nendc\nSECTION "sa",ROM0[0]\nll:\nif ll\nprintln 3\nendc\nsection "tt",rom0\nmm:\nif mm\nprintln 4\nelse\nprintln 5\nendc
+SECTION "sa",ROM0[0]\naa: nop :: nop :: db 5 :: bb: nop
+SECTION "sa",ROM0[0]\naa: nop :: nop :: db 5\n if 1 :: nop :: endc\nmacro mm\nprintln "\\\\1"\nendm\nmm 5 :: nop
+SECTION "sa",ROM0[0]\nlab nop
+SECTION "sa",ROM0[0]\nlab:nop\nfoo equ 5\nfoo set 5\nfoo = 5\nimport x\nglobal y
+SECTION "sa",ROM0[0]\nnop\nload "r",wram0[$c000]\nxx: db 1\nyy: dw xx, yy, @\nendl\nzz: dw zz
+SECTION "a",ROM0[0]\nnop\nload "r",wram0\nx: db 1\nalign 4\ny: db 2\nendl
+SECTION "a",ROM0[0]\nload "r",wram0\nsection "b",rom0\nnop
+SECTION "a",ROM0[0]\nload "r",wram0\npushs\npops\nendl
+SECTION "sa",ROM0[0]\nload "r",wram0\npushs\nsection "w",wram0\naa: ds 1\npops\nbb: db 3\nendl\ncc:db 4
+SECTION "sa",ROM0[0]\nload "r",wram0\nxx:db 1\nload "q",wram0\nyy: db 2\nendl\nendl
+SECTION "sa",ROM0[0]\nload union "r",wram0\nxx:db 1\nendl\nload union "r",wram0\nyy: db 2,3\nendl\nload fragment "f",wram0\nxx1:db 1\nendl\nload fragment "f",wram0\nyy1: db 2,3
+SECTION "a",ROM0[0]\n.x nop
+SECTION "a",ROM0[0]\na1:\n.x nop\n.y: nop\nb1.z: nop\n.w jp .w
+section "zz",wram0\nload "yy",wramx\nds 1\nendl
+SECTION "sa",ROM0[0]\nload "zz",romx\nnop\nendl
+SECTION "sa",ROM0[0]\nlab:\n.a\nload "r",wram0\n.b db 1\nxx: db 1\n.c db 2\nendl\n.d db 3
+SECTION "sa",ROM0[0]\nlab:\n.a\nload "r",wram0\nxx: db 1\n.c db 2\nsection "q",rom0\n.d db 3
+macro m\nendm\nmacro m\nendm
+m: macro\nendm
+opt p100\nsection "a",rom0[0]\nds 2
+section "a",rom0[0]\nopt b.X, g.oOX\ndb %.X..XX..\ndw `..ooOOXX\nopt Q8\ndl 1.5\nopt Q.4\ndl 1.5
+println 1,\nprint 3, \nprint
+println 1, "a", -1,\nprint 3\nprintln
+SECTION "sa",ROM0[0]\ndb 1\npushs "bb",rom0[8]\ndb 2\npops\ndb 3\npushs\nnop\npops\ndb 4
+SECTION "sa",ROM0[0]\nlab:\n.loc\npushs\n.loc2
+SECTION "sa",ROM0[0]\nlab:\n.loc\nsection "q",rom0\n.loc2
+SECTION "sa",ROM0[0]\nlab:\npushs "bb",rom0[8]\ndb 2\npops\n.zz\ndb 3
+def x equ 5\npurge x\nprintln def(x)\npurge nothere
+charmap "q",5\npushc nope
+macro m\nwarn "hi"\nendm\nm? 5
+def @ equ 1\ndef _NARG equ 5\ndef __SCOPE__ equs "x"\npurge _RS\nredef __RGBDS_MAJOR__ equ 5
+rsset 5\ndef aa rb\ndef bb rw 2\ndef cc rl\nprintln aa,bb,cc,_RS\nrsreset\nprintln _RS\nredef cc rb
+section "q", rom0, bank[0]
+section fragment "xx",rom0\nds 3\nsection fragment "xx",rom0[8]\ndb 1\nsection fragment "xx",rom0,align[2,0]\ndb 9
+section fragment "xx",rom0,align[2]\nds 3\nsection fragment "xx",rom0,align[2]\ndb 1
+section fragment "xx",rom0\nds 3\nsection fragment "xx",rom0,align[2]\nyy:\ndb 1\nassert @ == 4
+section fragment "a",rom0\ndb 1\nsection "b",rom0\ndb 2\nsection fragment "a",rom0\ndb 3
+section "a",rom0,bank[0]\nsection "b",romx[$4000],bank[2],align[3]\nsection "c",wramx,bank[9]
+section "a",rom0[$4000]\ndb 1
+section "a",rom0[$3fff]\nds 2
+section "q", bank[1], romx
+section union "xx",rom0\nds 3
+section union "xx",wram0\naa:ds 3\nsection union "xx",wram0,align[8]\nbb:ds 1\nsection "yy",wram0\ncc: ds 9\nsection union "xx",wram0[$c100]\nds 2
+section q, rom0\nsection "r", rom0 [5]\nsection "rr", rom0,\nsection "s", foo\nsection "s", bank
+macro mm\nshift 2\nprintln _NARG\nshift -1\nprintln "\\1"\nshift -4\nprintln _NARG\nshift 9\nprintln _NARG\nendm\nmm 5,6,7\nshift
+SECTION "sa",ROM0[0]\ndw xx\ndef xx equ 5\ndw yy\ndef yy = 7\ndef yy = 9\ndw yy
+macro mm\nprintln "\\#"\nprintln "\\1|\\2"\nendm\nmm (1,2),[3,4], "a,b", 'c,', d\\,e , \nmm
+section "a1",rom0\ndb BANK(aa),BANK(bb),BANK(cc),BANK("b1")\naa:\nsection "b1",romx\nbb: db 1\nsection "w1",wramx\ncc: ds 1
+SECTION "a",ROM0[0]\naa: bb: nop
+section "w",wram0[$c000]\nunion\naa: ds 3\nnextu\nbb: ds 5\nunion\ncc: ds 9\nnextu\ndd: ds 1\nendu\nnextu\nendu\nee: ds 1
+SECTION "a",ROM0[0]\nunion\na: ds 3\nnextu\nb: dw\nendu\ne: db 1
+SECTION "a",ROM0[0]\nunion\na: db 3\nendu
+section "w",wram0[$c000]\nunion\naa: ds 3
+section "w",wram0[$c000]\nunion\naa: ds 3\nendsection\nnextu\nendu
+section "w",wram0[$c000]\nunion\naa: ds 3\npushs\nsection "x",wram0\nunion\ncc:db\nendu\npops\nnextu\nbb:ds 5\nendu\ndd:db
+SECTION "sa",ROM0[0]\nload "w",wram0[$c000]\nunion\naa: ds 3\nendu\nendl
+DEF x EQU 1 +
+DEF x EQU (1 + 2
+DEF x EQU 1 / 0
+DEF x EQU 5 % 0
+DEF x EQU 2 ** -1
+PRINTLN 1 +
+PRINTLN "abc
+PRINTLN "a" + 1
+PRINTLN 5 ++ "a"
+PRINTLN 1.5q40
+PRINTLN $
+PRINTLN %2
+PRINTLN 12_
+PRINTLN 1__2
+PRINTLN `01234
+PRINTLN `000000000
+PRINTLN 'ab'
+PRINTLN ''
+PRINTLN "\\q"
+PRINTLN "{x}"
+PRINTLN "{d:}"
+PRINTLN STRLEN(5)
+PRINTLN STRLEN("a"
+PRINTLN STRCAT("a", 5)
+PRINTLN BITWIDTH("ab")
+PRINTLN STRFMT("%d")
+PRINTLN STRFMT("%d", 1, 2)
+PRINTLN STRFMT("%s", 1)
+PRINTLN STRFMT("%d", "a")
+PRINTLN HIGH(hl)
+PRINTLN BANK(nothing)
+PRINTLN SIZEOF("nothing")
+PRINTLN DEF(5)
+PRINTLN nothing
+PRINTLN @
+SECTION "a", ROM0\n ds -1
+SECTION "a", ROM0\n ds 1,
+SECTION "a", ROM0\n db ,1
+SECTION "a", ROM0\n jr nothing
+SECTION "a", ROM0\nx: ds 200\n jr x
+SECTION "a", ROM0\n jr x\n ds 200\nx:
+SECTION "a", ROM0\n jr x\n ds 127\nx:
+SECTION "a", ROM0\n jr x\n ds 128\nx:
+SECTION "a", ROM0\nx: ds 126\n jr x
+SECTION "a", ROM0\nx: ds 127\n jr x
+SECTION "a", ROM0\n ldh a, [$44]
+SECTION "a", ROM0\n ldh a, [x]\nSECTION "v", WRAM0\nx: db
+SECTION "a", ROM0\n ldh a, [x]\nSECTION "v", HRAM\nx: db
+SECTION "a", ROM0\n rst x\nx:
+SECTION "a", ROM0[5]\nx: rst x
+SECTION "a", ROM0\n bit x, a\nDEF x EQU 8
+SECTION "a", ROM0\n bit x, a\nDEF x EQU 7
+SECTION "a", ROM0\n bit 8, a
+SECTION "a", ROM0\n rst 5
+SECTION "a", ROM0\nx:\nx:
+SECTION "a", ROM0\nx:\nDEF x EQU 1
+SECTION "a", ROM0\nx.y.z:
+SECTION "a", ROM0\nx.:
+SECTION "a", ROM0\ndb:
+SECTION "a", ROM0\nx:\n.y:\n.y:
+SECTION "a", ROM0\nx: jp y.z\ny: nop\n.z: nop
+SECTION "a", ROM0\n ld [$FF01+c], a
+SECTION "a", ROM0\n ld a, [c+$FF00]
+SECTION "a", ROM0\n ld [hl+1], a
+SECTION "a", ROM0\n ld a, HIGH(bc) + 1
+SECTION "a", ROM0\n ld a, b + 1
+SECTION "a", ROM0\n ld !a, 1
+SECTION "a", ROM0\n jp !5
+SECTION "a", ROM0\n jp !5 + 3
+SECTION "a", ROM0\n ld a, !0 + 2
+SECTION "a", ROM0\n nop nop
+SECTION "a", ROM0\n nop,
+SECTION "a", ROM0\n ld a 5
+SECTION "a", ROM0\n ds $4001
+SECTION "a", ROM0\n ds $4000\nSECTION "b", ROM0\n db 1
+SECTION "a", ROM0[$100]\n ds 5\nSECTION "b", ROM0[$104]\n ds 5
+SECTION "a", ROM0[$100]\n ds 5\nSECTION "b", ROM0[$105]\n ds 5
+SECTION "a", HRAM\n ds 128
+SECTION "a", HRAM\n ds 127
+SECTION "a", OAM\n ds 161
+SECTION "a", ROMX, BANK[0]
+SECTION "a", ROMX, BANK[600]
+SECTION "a", ROMX, BANK[512]\n db 1
+SECTION "a", SRAM, BANK[255]\nx: ds 1
+SECTION "a", VRAM, BANK[2]
+SECTION "a", ROM0[$8000]
+SECTION "a", ROM0[$100], ALIGN[8]
+SECTION "a", ROM0[$101], ALIGN[8]
+SECTION "a", WRAM0\n nop
+SECTION "a", WRAM0\n db 1
+SECTION "a", WRAM0\n ds 5, 1
+SECTION "a", BADTYPE
+SECTION a, ROM0
+SECTION "a"
+SECTION "a", WRAM0\nx: db\nSECTION "b", ROM0\nLOAD "a", WRAM0\nENDL
+SECTION "a", ROM0\n db 1\nLOAD FRAGMENT "r", WRAM0\nx: db 2\nENDL\nLOAD FRAGMENT "r", WRAM0\ny: db 3\nENDL\n dw x, y
+MACRO m\n PRINTLN "\\2"\nENDM\n m 1
+MACRO m\n PRINTLN "\\<5>"\nENDM\n m 1
+MACRO m\n PRINTLN "\\<-2>"\nENDM\n m 1
+MACRO m\n PRINTLN "\\<_NARG>|\\<-1>"\nENDM\n m 1,2,3
+MACRO m\n m\nENDM\n m
+MACRO m\n PRINTLN "x"
+MACRO 5\nENDM
+MACRO a.b\nENDM
+MACRO ld\nENDM
+REPT 3\n PRINTLN "x"
+REPT x\nENDR
+ENDR
+ENDM
+ELSE
+ENDC
+IF 1\n PRINTLN "x"
+IF 1\nELSE\n PRINTLN "x"
+IF 1 PRINTLN "x"\nENDC
+IF 0\n garbage ( " here\nENDC
+FOR 5, 3\nENDR
+FOR x, 3 PRINTLN 5\nENDR
+DEF x EQU 5\nFOR x, 3\nENDR
+FOR x, 1, 2, 3, 4\nENDR
+BREAK
+SHIFT
+\\1
+PRINTLN \\1
+PRINTLN \\@
+PRINTLN __SCOPE__
+PURGE nothing
+DEF x EQUS 5
+DEF x EQU "ab"
+DEF x EQU "a"
+DEF x
+DEF 5 EQU 5
+REDEF x EQU 5\nPRINTLN x
+DEF x EQU 1\nDEF x = 2
+DEF x = 1\nDEF x EQU 2
+DEF x EQUS "PRINTLN 5"\nx\nx
+DEF x EQUS "x"\nx
+CHARMAP "a"
+CHARMAP "", 1
+CHARMAP "a", 1, 300, -1\nSECTION "a", ROM0\n dw "a"
+SETCHARMAP nothing
+POPC
+POPS
+POPO
+OPT z5
+OPT Q50
+OPT b1
+OPT p300
+ASSERT 1 == 2
+ASSERT WARN, 0\nPRINTLN 1
+ASSERT 0 == 0, "x"
+STATIC_ASSERT 1
+FAIL "x"
+WARN "x"
+INCLUDE "there is no such file"
+INCBIN "there is no such file"
+/* a comment\nwith lines */ PRINTLN 5
+/* a comment with no end\n PRINTLN 5
+PRINTLN 5 /* mid */ + 6
+PRINTLN 5 ; + 6
+PRINTLN 1, \\\n 2
+PRINTLN 1, \\ ; note\n 2
+PRINTLN \\ 5
+SECTION "a", ROM0\n: jr :-\n jr :+\n: nop
+SECTION "a", ROM0\n jr :-
+SECTION "a", ROM0\n jr :+
+SECTION "a", ROM0\n: nop\n:: nop
+SECTION "a", ROM0\n#ld: jp #ld
+SECTION "a", ROM0\n ld a, 1 :: ld b, 2 :: db 3
+SECTION "a", ROM0\n ld a, 1 :: PRINTLN 5
+SECTION "a", ROM0\n ld a, 1 ::
+SECTION "a", ROM0\nx: PRINTLN "{.}"
+SECTION "a", ROM0\nx:\n.y PRINTLN "{..}"
+PRINTLN 0 || 1 && 0, 1 | 2 & 4, 1 + 2 << 3, !1 == 0
+PRINTLN 4294967295, 4294967296
+PRINTLN -$80000000 / -1
+PRINTLN 1 === 1
+PRINTLN "a" === "a" && 1
+PRINTLN "a" == "a"
+PRINTLN 1 < 2 < 3
+# found by mangling these lines
+PRINTLN "a" === "a" & 1, 1 & "a" === "a", "a" ++ "b" === "ab" + 1, !"a" === "b"
+PRINTLN 4294967297, 42949672954294967296, 5000000000.5, 70000.5
+if 0\n/* \nendc\nprintln 1
+if 0\nprintln """\nendc\nprintln 1
+if 0\n nop \\\nendc\nprintln 1
+macro mm\n/*\nendm\nprintln 1
+SECTION "a", ROM0\n: jr:-\n jr:+\n: nop
+SECTION "a",ROM0\nab:\ndw "ab",__SCOPE__\n.c\ndw __SCOPE__\nprintln def(__SCOPE__), "{__SCOPE__}"
+println def(__SCOPE__)
+println __SCOPE__
+section "a",rom0\npops.zz:
+section "a",rom0\ncall ld.x
+section "a",rom0\n#ld.x: jr #ld.x
+SECTION "a",ROM0[$100100]
+SECTION "a",ROM0[-1]
+section fragment "xx",rom0\nds 33\nsection fragment "xx",rom0[8]\ndb 1
+macro mm\nendm\nexport mm
+OPT Q8,\nPRINTLN 1.0
+OPT Q8,,\nPRINTLN 1.0
+# for faults that nothing noticed
+SECTION "a",ROM0\nadd sp, 127\nadd sp, 128\nadd sp, -128\nadd sp, -129\nld hl, sp + 200\nld hl, sp - 200
+SECTION "a",ROM0\naa:\n.x\nPRINTLN "{__SCOPE__}"\nbb:\nPRINTLN "{__SCOPE__}"
+CHARMAP "a", 1\nNEWCHARMAP other\nCHARMAP "a", 2\nCHARMAP "b", 3\nPRINTLN "a", CHARVAL("a"), CHARVAL("b")\nSETCHARMAP main\nPRINTLN CHARVAL("a"), INCHARMAP("b")
+PRINTLN STRFMT("%05d|%+05d|%+-5d|% 05d|%#06x", -5, 5, 5, 5, 5)
+DEF x EQUS "a\\tb\\nc\\"\\\\"\nPRINTLN "{#s:x}"
+PRINTLN STRIN("abc", "x"), STRRIN("abc", "x"), STRFIND("abc", "x"), STRRFIND("abc", "x"), STRIN("abc", "c")
+CHARMAP "a", 5, 6, 7\nPRINTLN CHARVAL("a", -1), CHARVAL("a", -3), CHARVAL("a", 0), CHARVAL("a", 2), CHARSIZE("a")
+CHARMAP "a", 5, 6, 7\nPRINTLN CHARVAL("a", -4), CHARVAL("a", 3)
+PRINTLN STRCMP("a", "ab") < 0, STRCMP("ab", "a") > 0, STRCMP("ab", "ab") == 0, CHARCMP("a", "ab"), CHARCMP("ab", "a")
+SECTION "a",ROM0\ndb 1\nPRINTLN SIZEOF("a")
+SECTION "a",ROM0\ndb SIZEOF("a")\ndb 2,3
+SECTION "a",ROM0\ndb 1,2\nENDSECTION\nPRINTLN SIZEOF("a")
+IF 1\nREPT 1\nENDC\nENDR
+IF 1\nMACRO m\nELSE\nENDM\nm\nENDC
+PRINTLN STRBYTE("abc", 3), STRBYTE("abc", -4), STRBYTE("abc", -3), STRBYTE("", 0), STRBYTE("", -1)
+PRINTLN STRCHAR("abc", 3), "|", STRCHAR("abc", -4), "|", STRCHAR("abc", -3), "|", STRCHAR("", 0), "|", STRCHAR("", -1)
+PRINTLN STRSLICE("abc", -9, 2), "|", STRSLICE("abc", 9), "|", STRSUB("abc", 0), "|", STRSUB("abc", -9, 2), "|", CHARSUB("abc", 0), "|", CHARSUB("abc", 9)
+PRINTLN STRSLICE("abc", 2, 1), "|", STRSUB("abc", 2, 9), "|", STRSUB("abc", 9, 1), "|", CHARSUB("abc", -9), "|", STRRPL("aaa", "aa", "b"), "|", STRRPL("abc", "", "x")
+DEF x EQU 1\nEXPORT x,\nPURGE x,\nPRINTLN DEF(x)
+CHARMAP "a", 5,\nPRINTLN "a"
+PUSHO b.X, Q8,\nPRINTLN %.X, 1.0\nPOPO\nPRINTLN %01, 1.0
+PUSHO ; nothing\nOPT Q4\nPOPO\nPRINTLN 1.0
+SECTION "a",ROM0\ndb 1\nds align[4],\nds align[2,1], 9
+SECTION "a",ROM0\nds align[4, 5, 6]
+rept 3\nprintln "a"\nif 1\nbreak\nendr\nprintln  "z"
+rept 3\nprintln "a"\nif 1\nbreak\nelse\nif 0\nendc\nendc\nendr\nprintln  "z"
+rept 3\nprintln "a"\nbreak\nendc\nendr\nprintln  "z"
+rept 3\nprintln "a"\nif 1\nbreak\nendc\nif 1\nendr\nprintln  "z"
+if 0\nelse\nelse\nendc
+if 0\nelse\nelif 1\nendc
+if 0\nif 1\nelse\nelse\nendc\nendc
+if 1\nelif 1\nelse\nelse\nendc
+if 0\nif 1\nelif 2\nelse\nendc\nif 0\nelse\nendc\nelse\nprintln 1\nendc
+rept 3\nif 1\nprintln 1\nbreak\nelif 1\nif 0\nelse\nendc\nelse\nendc\nendr\nprintln 2
+PRINTLN 1 + 3 & 1, 4 - 2 | 1, 1 + 1 ^ 3, 1 + 1 << 2, 6 & 3 << 1

@@ -1,0 +1,50 @@
+// Starts nitsm83 from another Nitpick program, waits for it, and says how it ended:
+//
+//   run_nitsm83 /PATH/TO/nitsm83 game.asm -o game.gb
+//
+// The path has to be a full one. It ends with nitsm83's own exit code.
+
+mod:run_nitsm83;
+
+use "../.nitpick/lib/nio.npk".*;
+use "../.nitpick/lib/nproc.npk".*;
+
+error:CannotRun;
+
+async func:main = int32(cstring[]:argv) {
+    if (argv.len < 2i64) { exit 98i32; }
+    Path:tool = path_parse(string_from_bytes(argv[1i64].ptr, argv[1i64].len)) ?! CannotRun;
+
+    // Its own name comes first, and then what's asked of it. The environment is empty:
+    // nitsm83 reads nothing from it.
+    ProcArgs:args = raw args_init();
+    for (int64:i in 1i64...argv.len) { args_push_cstring(@args, argv[i]) ?! CannotRun; }
+    ProcArgs:env = raw args_init();
+    Proc:p = proc_spawn(tool, @args, @env) ?! CannotRun;
+    ProcExit:x = (await proc_wait(move(p), raw duration_secs(60i64))) ?! CannotRun;
+    drop args_free(@args);
+    drop args_free(@env);
+
+    // `status` is only an exit code when nothing killed it.
+    int64:status = is (x.exited) : x.status : 97i64;
+    NioW:out = raw nio_stdout();
+    nio_line(@out, `nitsm83 ended with &{status}`) ?! CannotRun;
+    nio_put(@out, x.out) ?! CannotRun;          // what the source's PRINT said
+    nio_put(@out, x.err) ?! CannotRun;          // errors and warnings
+    nio_end(@out) ?! CannotRun;
+    exit (status & 0FFhexi64) =>! int32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (CannotRun)          { exit 96i32; },
+        (BadPath)            { exit 95i32; },
+        (EProcArgs, EProcSpawn, EProcWait) { exit 94i32; },
+        (EProcDeadline, DeadlineExceeded) { exit 93i32; },
+        (IntOverflow, OutOfBounds, DecreasesViolated, Unreachable) { exit 92i32; },
+        (HeapOom, HeapBadRequest, WildLeak) { exit 91i32; },
+        (StackExhausted, MachineFault) { exit 90i32; },
+        (*)                  { exit 99i32; }
+    }
+    exit 99i32;
+};

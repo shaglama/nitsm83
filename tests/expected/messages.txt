@@ -1,0 +1,1931 @@
+== section "w",wram0,align[4]\na: ds 3\nalign 4,2
+snippet:2:1: error: "a" is a reserved word, so a label can't have it as its name
+     2 | a: ds 3
+       | ^
+snippet:3:1: error: the section "w" is aligned another way already
+     3 | align 4,2
+       | ^
+2 errors, so there's no ROM
+== section "x",wram0,align[3,9]
+snippet:1:24: error: an address aligned to 3 bits can't end in 9: that has to be less than 8
+     1 | section "x",wram0,align[3,9]
+       |                        ^
+1 error, so there's no ROM
+== section "x",wram0\nds 3\nalign 3,9\nalign 0\nalign 17
+snippet:3:1: error: an address aligned to 3 bits can't end in 9: that has to be less than 8
+     3 | align 3,9
+       | ^
+snippet:5:1: error: an alignment is of 0 to 16 bits, not 17
+     5 | align 17
+       | ^
+2 errors, so there's no ROM
+== macro mm\nprintln "[\\1][\\2]", _NARG\nendm\ndef cc equs "x,y"\nmm {cc},2\nmacro nn\nmm \\1\nendm\nnn p\\,q\nmm /* , */ a /* x */ b, #"r\\n"\n mm a;b\nmm a \\ \n  b, c
+[x][y]$3
+[p][q]$2
+[a  b][#"r\n"]$2
+snippet:2:9: error: there is no argument 2: the macro was given 1
+     2 | println "[\1][\2]", _NARG
+       |         ^
+  in macro "mm", used at snippet:11
+[a   b][c]$2
+1 error, so there's no ROM
+== assert 0\nassert warn, 0, "hey"\nassert fail, 0, "ho"\nassert fatal, 0, "hi"\nprintln 3
+snippet:1:1: error: this isn't so
+     1 | assert 0
+       | ^
+snippet:2:1: error: hey
+     2 | assert warn, 0, "hey"
+       | ^
+snippet:3:1: error: ho
+     3 | assert fail, 0, "ho"
+       | ^
+snippet:4:1: error: hi
+     4 | assert fatal, 0, "hi"
+       | ^
+4 errors, so there's no ROM
+== SECTION "sa",ROM0[0]\nassert yy==0, "later"\nassert warn, yy==0, "later2"\nsection "b",rom0\nyy:\nassert fatal, yy==3\nassert yy==5
+snippet:6:1: error: this isn't so
+     6 | assert fatal, yy==3
+       | ^
+1 error, so there's no ROM
+== SECTION "sa",ROM0[0]\nfoo\nfoo 5\nfoo: bar\nnop 5\n nop nop\n5\n)
+snippet:2:1: error: there is no instruction, directive or macro "foo": if it's a label, it needs a : after it
+     2 | foo
+       | ^
+snippet:3:1: error: there is no instruction, directive or macro "foo": if it's a label, it needs a : after it
+     3 | foo 5
+       | ^
+snippet:4:6: error: there is no instruction, directive or macro "bar"
+     4 | foo: bar
+       |      ^
+snippet:5:1: error: the SM83 has no "nop n"
+     5 | nop 5
+       | ^
+snippet:6:6: error: a value belongs here, and "nop" is a reserved word
+     6 |  nop nop
+       |      ^
+snippet:7:1: error: a line can't begin with a number
+     7 | 5
+       | ^
+snippet:8:1: error: a line can't begin with a )
+     8 | )
+       | ^
+7 errors, so there's no ROM
+== macro m\nbreak\nendm\nrept 3\nprintln "a"\nm\nendr
+a
+snippet:2:1: error: BREAK only means something in a loop
+     2 | break
+       | ^
+  in macro "m", used at snippet:6
+  in turn 1 of the loop at snippet:4
+a
+snippet:2:1: error: BREAK only means something in a loop
+     2 | break
+       | ^
+  in macro "m", used at snippet:6
+  in turn 2 of the loop at snippet:4
+a
+snippet:2:1: error: BREAK only means something in a loop
+     2 | break
+       | ^
+  in macro "m", used at snippet:6
+  in turn 3 of the loop at snippet:4
+3 errors, so there's no ROM
+== charmap "a"
+snippet:1:12: error: a comma belongs here, not the end of the line
+     1 | charmap "a"
+       |            ^
+1 error, so there's no ROM
+== newcharmap zz\nnewcharmap zz\nsetcharmap qq\npopc
+snippet:2:12: error: there's a character map "zz" already
+     2 | newcharmap zz
+       |            ^
+snippet:3:12: error: there is no character map "qq"
+     3 | setcharmap qq
+       |            ^
+snippet:4:1: error: no PUSHC is waiting for this
+     4 | popc
+       | ^
+3 errors, so there's no ROM
+== def xx += 5\ndef yy equ 5\ndef yy += 1\nredef zz equ 5\nredef z2 = 5\nredef z3 equs "a"\nprintln zz,z2,z3
+snippet:1:5: error: "xx" has no value yet to change
+     1 | def xx += 5
+       |     ^
+snippet:3:5: error: "yy" is already defined, at snippet:2
+     3 | def yy += 1
+       |     ^
+snippet:7:15: error: a value belongs here, and "a" is a reserved word
+     7 | println zz,z2,z3
+       |               ^
+3 errors, so there's no ROM
+$5$5== SECTION "a",ROM0[0]\n: nop\njr :-\n: : nop
+snippet:4:3: error: a second label goes on a line of its own
+     4 | : : nop
+       |   ^
+1 error, so there's no ROM
+== SECTION "sa",ROM0[0]\ndb 1, \\\\\n 2 ; hi\ndb 1, \\\\ ; there\n 3
+snippet:2:7: error: a \ here has to be the last thing on its line
+     2 | db 1, \\
+       |       ^
+snippet:3:2: error: a line can't begin with a number
+     3 |  2 ; hi
+       |  ^
+snippet:4:7: error: a \ here has to be the last thing on its line
+     4 | db 1, \\ ; there
+       |       ^
+snippet:5:2: error: a line can't begin with a number
+     5 |  3
+       |  ^
+4 errors, so there's no ROM
+== SECTION "a",ROM0[0]\ndb 1,,2
+snippet:2:6: error: a value belongs here, not a comma
+     2 | db 1,,2
+       |      ^
+1 error, so there's no ROM
+== SECTION "a",ROM0[0]\ndef .x equ 1
+snippet:2:5: error: only a label's name can have a dot in it
+     2 | def .x equ 1
+       |     ^
+1 error, so there's no ROM
+== def _RS = 5\ndef x rb 2\nprintln x, _RS\ndef y rb -1\nprintln _RS
+$5$7
+snippet:4:10: error: a field can't be -1 long
+     4 | def y rb -1
+       |          ^
+$7
+1 error, so there's no ROM
+== def x equs "a%d", 5\nprintln "{x}"
+snippet:1:17: error: this line should end here, and goes on with a comma
+     1 | def x equs "a%d", 5
+       |                 ^
+a%d
+1 error, so there's no ROM
+== SECTION "a",ROM0[0]\nds 3, "ab"\nds 2,'c'\nds 5,1,2,
+snippet:2:7: error: a number belongs here, and this string stands for 2 of them
+     2 | ds 3, "ab"
+       |       ^
+1 error, so there's no ROM
+== SECTION "sa",ROM0[0]\nnop\nendsection\nnop
+snippet:4:1: error: this has to be in a SECTION, and none has begun
+     4 | nop
+       | ^
+1 error, so there's no ROM
+== nop\ndb 1\nxx: nop
+snippet:1:1: error: this has to be in a SECTION, and none has begun
+     1 | nop
+       | ^
+snippet:2:1: error: this has to be in a SECTION, and none has begun
+     2 | db 1
+       | ^
+snippet:3:1: error: a label has to be in a SECTION, and none has begun
+     3 | xx: nop
+       | ^
+3 errors, so there's no ROM
+== endsection\nendl\nendu\nnextu\npops\npopo\npopc
+snippet:1:1: error: there's no section to end
+     1 | endsection
+       | ^
+snippet:2:1: error: no LOAD is waiting for this ENDL
+     2 | endl
+       | ^
+snippet:3:1: error: no UNION is waiting for this ENDU
+     3 | endu
+       | ^
+snippet:4:1: error: no UNION is waiting for this NEXTU
+     4 | nextu
+       | ^
+snippet:5:1: error: no PUSHS is waiting for this
+     5 | pops
+       | ^
+snippet:6:1: error: no PUSHO is waiting for this
+     6 | popo
+       | ^
+snippet:7:1: error: no PUSHC is waiting for this
+     7 | popc
+       | ^
+7 errors, so there's no ROM
+== if 1\nprintln 1\nelse\nprintln 2\nelif 1\nprintln 3\nelse\nprintln 4\nendc
+$1
+snippet:5:1: error: this IF has had its ELSE
+     5 | elif 1
+       | ^
+snippet:7:1: error: this IF has had its ELSE
+     7 | else
+       | ^
+2 errors, so there's no ROM
+== def aa equ 5\ndef aa equ 6\nredef aa equ 7\nprintln aa\nredef aa = 8\ndef bb = 3\nredef bb equ 9\ndef cc equs "q"\nredef cc equs "z"\ndef cc equs "zq"
+snippet:2:5: error: "aa" is already defined, at snippet:1
+     2 | def aa equ 6
+       |     ^
+$7
+snippet:5:7: error: "aa" is already defined, at snippet:3
+     5 | redef aa = 8
+       |       ^
+snippet:7:7: error: "bb" is already defined, at snippet:6
+     7 | redef bb equ 9
+       |       ^
+snippet:10:5: error: "cc" is already defined, at snippet:9
+    10 | def cc equs "zq"
+       |     ^
+4 errors, so there's no ROM
+== export xx\ndef xx equ 5\nSECTION "sa",ROM0[0]\nexport def yy equ 6\nzz::\nexport nope
+snippet:6:8: error: "nope" is exported, and isn't defined
+     6 | export nope
+       |        ^
+1 error, so there's no ROM
+== def ss equs "a"\nexport ss\nmacro mm\nendm\nexport mm
+snippet:2:8: error: a name belongs here, not "a"
+     2 | export ss
+       |        ^
+snippet:5:8: error: only labels and numbers can be exported, and this is neither
+     5 | export mm
+       |        ^
+2 errors, so there's no ROM
+== warn "a"\nfail "b", 5\nfail "c"\nprintln 5
+snippet:1:1: error: a
+     1 | warn "a"
+       | ^
+snippet:2:9: error: this line should end here, and goes on with a comma
+     2 | fail "b", 5
+       |         ^
+snippet:3:1: error: c
+     3 | fail "c"
+       | ^
+3 errors, so there's no ROM
+== fail 5
+snippet:1:6: error: a string belongs here, and this is a number
+     1 | fail 5
+       |      ^
+1 error, so there's no ROM
+== for v,5,0,-2\nprintln v\nendr\nprintln v\nfor v,3,1\nendr\nprintln v\nfor v,1,5,0\nprintln 77\nendr\nprintln v\nrept 0\nprintln 5\nendr\nrept -1\nprintln 9\nendr
+$5
+$3
+$1
+$FFFFFFFF
+snippet:5:1: error: this FOR has no turns: from 3 it can't come to 1 by 1
+     5 | for v,3,1
+       | ^
+$3
+snippet:8:1: error: a FOR that steps by 0 never ends
+     8 | for v,1,5,0
+       | ^
+snippet:15:1: error: a loop can't have -1 turns
+    15 | rept -1
+       | ^
+3 errors, so there's no ROM
+== if 0\nx: if 1\nendc\nprintln 3\nendc
+$3
+snippet:5:1: error: no IF is waiting for this ENDC
+     5 | endc
+       | ^
+1 error, so there's no ROM
+== macro m\nif 1\nendm\nm\nendc
+snippet:2:1: error: this IF has no ENDC
+     2 | if 1
+       | ^
+  in macro "m", used at snippet:4
+snippet:5:1: error: no IF is waiting for this ENDC
+     5 | endc
+       | ^
+2 errors, so there's no ROM
+== if 0\n/* endc\n*/\ndb "\nendc "\nprintln 5\nendc\nprintln 6
+snippet:5:6: error: this has no closing quote
+     5 | endc "
+       |      ^
+$5
+snippet:7:1: error: no IF is waiting for this ENDC
+     7 | endc
+       | ^
+$6
+2 errors, so there's no ROM
+== if xx\nprintln 1\nelse\nprintln 2\nendc\nSECTION "sa",ROM0[0]\nll:\nif ll\nprintln 3\nendc\nsection "tt",rom0\nmm:\nif mm\nprintln 4\nelse\nprintln 5\nendc
+snippet:1:4: error: this has to be known here, and "xx" isn't defined
+     1 | if xx
+       |    ^
+$2
+snippet:13:4: error: this has to be known here, and it depends on where the section "tt" goes, which isn't known until everything has its place
+    13 | if mm
+       |    ^
+$5
+2 errors, so there's no ROM
+== SECTION "sa",ROM0[0]\naa: nop :: nop :: db 5 :: bb: nop
+snippet:2:27: error: an instruction or data belongs after ::, not "bb"
+     2 | aa: nop :: nop :: db 5 :: bb: nop
+       |                           ^
+1 error, so there's no ROM
+== SECTION "sa",ROM0[0]\naa: nop :: nop :: db 5\n if 1 :: nop :: endc\nmacro mm\nprintln "\\\\1"\nendm\nmm 5 :: nop
+snippet:3:7: error: this line should end here, and goes on with a ::
+     3 |  if 1 :: nop :: endc
+       |       ^
+snippet:3:2: error: this IF has no ENDC
+     3 |  if 1 :: nop :: endc
+       |  ^
+2 errors, so there's no ROM
+== SECTION "sa",ROM0[0]\nlab nop
+snippet:2:1: error: there is no instruction, directive or macro "lab": if it's a label, it needs a : after it
+     2 | lab nop
+       | ^
+1 error, so there's no ROM
+== SECTION "sa",ROM0[0]\nlab:nop\nfoo equ 5\nfoo set 5\nfoo = 5\nimport x\nglobal y
+snippet:3:1: error: to define "foo", write DEF foo EQU ...
+     3 | foo equ 5
+       | ^
+snippet:4:1: error: to give "foo" a value, write DEF foo = ...
+     4 | foo set 5
+       | ^
+snippet:5:1: error: to give "foo" a value, write DEF foo = ...
+     5 | foo = 5
+       | ^
+snippet:6:1: error: "import" isn't used here: labels in other files are found by themselves
+     6 | import x
+       | ^
+snippet:7:1: error: "global" isn't used here: labels in other files are found by themselves; to share one, use EXPORT
+     7 | global y
+       | ^
+5 errors, so there's no ROM
+== SECTION "sa",ROM0[0]\nload "r",wram0\nxx:db 1\nload "q",wram0\nyy: db 2\nendl\nendl
+snippet:7:1: error: no LOAD is waiting for this ENDL
+     7 | endl
+       | ^
+1 error, so there's no ROM
+== SECTION "a",ROM0[0]\n.x nop
+snippet:2:1: error: there's no label above for ".x" to belong to
+     2 | .x nop
+       | ^
+1 error, so there's no ROM
+== section "zz",wram0\nload "yy",wramx\nds 1\nendl
+snippet:2:1: error: a LOAD's bytes go in the section around it, so that has to be in ROM
+     2 | load "yy",wramx
+       | ^
+snippet:4:1: error: no LOAD is waiting for this ENDL
+     4 | endl
+       | ^
+2 errors, so there's no ROM
+== SECTION "sa",ROM0[0]\nload "zz",romx\nnop\nendl
+snippet:2:1: error: LOAD is for what will be copied to RAM, so its section has to be there
+     2 | load "zz",romx
+       | ^
+snippet:4:1: error: no LOAD is waiting for this ENDL
+     4 | endl
+       | ^
+2 errors, so there's no ROM
+== SECTION "sa",ROM0[0]\nlab:\n.a\nload "r",wram0\n.b db 1\nxx: db 1\n.c db 2\nendl\n.d db 3
+snippet:5:1: error: there's no label above for ".b" to belong to
+     5 | .b db 1
+       | ^
+1 error, so there's no ROM
+== SECTION "sa",ROM0[0]\nlab:\n.a\nload "r",wram0\nxx: db 1\n.c db 2\nsection "q",rom0\n.d db 3
+snippet:8:1: error: there's no label above for ".d" to belong to
+     8 | .d db 3
+       | ^
+1 error, so there's no ROM
+== macro m\nendm\nmacro m\nendm
+snippet:3:7: error: "m" is already defined, at snippet:1
+     3 | macro m
+       |       ^
+1 error, so there's no ROM
+== m: macro\nendm
+snippet:1:1: error: a label has to be in a SECTION, and none has begun
+     1 | m: macro
+       | ^
+snippet:2:1: error: no MACRO is waiting for this ENDM
+     2 | endm
+       | ^
+2 errors, so there's no ROM
+== println 1,\nprint 3, \nprint
+$1
+snippet:3:6: error: PRINT needs something to print
+     3 | print
+       |      ^
+1 error, so there's no ROM
+$3== SECTION "sa",ROM0[0]\ndb 1\npushs "bb",rom0[8]\ndb 2\npops\ndb 3\npushs\nnop\npops\ndb 4
+snippet:8:1: error: this has to be in a SECTION, and none has begun
+     8 | nop
+       | ^
+1 error, so there's no ROM
+== SECTION "sa",ROM0[0]\nlab:\n.loc\npushs\n.loc2
+snippet:5:1: error: a label has to be in a SECTION, and none has begun
+     5 | .loc2
+       | ^
+error: a PUSHS has no POPS
+2 errors, so there's no ROM
+== SECTION "sa",ROM0[0]\nlab:\n.loc\nsection "q",rom0\n.loc2
+snippet:5:1: error: there's no label above for ".loc2" to belong to
+     5 | .loc2
+       | ^
+1 error, so there's no ROM
+== def x equ 5\npurge x\nprintln def(x)\npurge nothere
+$0
+snippet:4:7: error: "nothere" isn't defined
+     4 | purge nothere
+       |       ^
+1 error, so there's no ROM
+== charmap "q",5\npushc nope
+snippet:2:7: error: there is no character map "nope"
+     2 | pushc nope
+       |       ^
+1 error, so there's no ROM
+== macro m\nwarn "hi"\nendm\nm? 5
+snippet:2:1: error: hi
+     2 | warn "hi"
+       | ^
+1 error, so there's no ROM
+== def @ equ 1\ndef _NARG equ 5\ndef __SCOPE__ equs "x"\npurge _RS\nredef __RGBDS_MAJOR__ equ 5
+snippet:1:5: error: the name of a symbol belongs here, not an @
+     1 | def @ equ 1
+       |     ^
+snippet:2:5: error: "_NARG" is built in, and can't be defined
+     2 | def _NARG equ 5
+       |     ^
+snippet:3:5: error: "__SCOPE__" is built in, and can't be defined
+     3 | def __SCOPE__ equs "x"
+       |     ^
+snippet:4:7: error: "_RS" is built in, and can't be purged
+     4 | purge _RS
+       |       ^
+4 errors, so there's no ROM
+== rsset 5\ndef aa rb\ndef bb rw 2\ndef cc rl\nprintln aa,bb,cc,_RS\nrsreset\nprintln _RS\nredef cc rb
+$5$6$A$E
+$0
+snippet:8:10: error: RB, RW and RL need DEF: a field can't be defined twice
+     8 | redef cc rb
+       |          ^
+1 error, so there's no ROM
+== section "q", rom0, bank[0]
+snippet:1:20: error: ROM0 has no banks
+     1 | section "q", rom0, bank[0]
+       |                    ^
+1 error, so there's no ROM
+== section fragment "xx",rom0\nds 3\nsection fragment "xx",rom0[8]\ndb 1\nsection fragment "xx",rom0,align[2,0]\ndb 9
+snippet:5:1: error: the section "xx" is at $0005, and that isn't aligned as this asks
+     5 | section fragment "xx",rom0,align[2,0]
+       | ^
+1 error, so there's no ROM
+== section fragment "xx",rom0,align[2]\nds 3\nsection fragment "xx",rom0,align[2]\ndb 1
+snippet:3:1: error: the section "xx" is aligned another way already
+     3 | section fragment "xx",rom0,align[2]
+       | ^
+1 error, so there's no ROM
+== section fragment "xx",rom0\nds 3\nsection fragment "xx",rom0,align[2]\nyy:\ndb 1\nassert @ == 4
+snippet:6:1: error: this isn't so
+     6 | assert @ == 4
+       | ^
+1 error, so there's no ROM
+== section "a",rom0,bank[0]\nsection "b",romx[$4000],bank[2],align[3]\nsection "c",wramx,bank[9]
+snippet:1:18: error: ROM0 has no banks
+     1 | section "a",rom0,bank[0]
+       |                  ^
+snippet:3:1: error: WRAMX has no bank 9
+     3 | section "c",wramx,bank[9]
+       | ^
+2 errors, so there's no ROM
+== section "a",rom0[$4000]\ndb 1
+snippet:1:1: error: the section "a" (1 byte, at $4000) goes past the end of ROM0, at $3FFF
+     1 | section "a",rom0[$4000]
+       | ^
+1 error, so there's no ROM
+== section "a",rom0[$3fff]\nds 2
+snippet:1:1: error: the section "a" (2 bytes, at $3FFF) goes past the end of ROM0, at $3FFF
+     1 | section "a",rom0[$3fff]
+       | ^
+1 error, so there's no ROM
+== section "q", bank[1], romx
+snippet:1:14: error: ROM0, ROMX, VRAM, SRAM, WRAM0, WRAMX, OAM or HRAM belongs here, not "bank"
+     1 | section "q", bank[1], romx
+       |              ^
+1 error, so there's no ROM
+== section union "xx",rom0\nds 3
+snippet:1:1: error: only sections in RAM can be a UNION: in ROM there'd be two bytes for one place
+     1 | section union "xx",rom0
+       | ^
+snippet:2:1: error: this has to be in a SECTION, and none has begun
+     2 | ds 3
+       | ^
+2 errors, so there's no ROM
+== section q, rom0\nsection "r", rom0 [5]\nsection "rr", rom0,\nsection "s", foo\nsection "s", bank
+snippet:1:9: error: a string belongs here, and "q" isn't one
+     1 | section q, rom0
+       |         ^
+snippet:3:20: error: BANK[...] or ALIGN[...] belongs here, not the end of the line
+     3 | section "rr", rom0,
+       |                    ^
+snippet:4:14: error: ROM0, ROMX, VRAM, SRAM, WRAM0, WRAMX, OAM or HRAM belongs here, not "foo"
+     4 | section "s", foo
+       |              ^
+snippet:5:14: error: ROM0, ROMX, VRAM, SRAM, WRAM0, WRAMX, OAM or HRAM belongs here, not "bank"
+     5 | section "s", bank
+       |              ^
+4 errors, so there's no ROM
+== macro mm\nshift 2\nprintln _NARG\nshift -1\nprintln "\\1"\nshift -4\nprintln _NARG\nshift 9\nprintln _NARG\nendm\nmm 5,6,7\nshift
+$1
+6
+snippet:6:7: error: this shifts back past the first argument
+     6 | shift -4
+       |       ^
+  in macro "mm", used at snippet:11
+$3
+snippet:8:7: error: this shifts past the last argument
+     8 | shift 9
+       |       ^
+  in macro "mm", used at snippet:11
+$0
+snippet:12:1: error: SHIFT only means something in a macro
+    12 | shift
+       | ^
+3 errors, so there's no ROM
+== macro mm\nprintln "\\#"\nprintln "\\1|\\2"\nendm\nmm (1,2),[3,4], "a,b", 'c,', d\\,e , \nmm
+(1,2),[3,4],"a,b",'c,',d,e
+(1,2)|[3
+
+snippet:3:9: error: there is no argument 1: the macro was given 0
+     3 | println "\1|\2"
+       |         ^
+  in macro "mm", used at snippet:6
+1 error, so there's no ROM
+== SECTION "a",ROM0[0]\naa: bb: nop
+snippet:2:5: error: a second label goes on a line of its own
+     2 | aa: bb: nop
+       |     ^
+1 error, so there's no ROM
+== SECTION "a",ROM0[0]\nunion\na: ds 3\nnextu\nb: dw\nendu\ne: db 1
+snippet:2:1: error: a UNION has to be in RAM: in ROM there'd be two bytes for one place
+     2 | union
+       | ^
+snippet:3:1: error: "a" is a reserved word, so a label can't have it as its name
+     3 | a: ds 3
+       | ^
+snippet:4:1: error: no UNION is waiting for this NEXTU
+     4 | nextu
+       | ^
+snippet:5:1: error: "b" is a reserved word, so a label can't have it as its name
+     5 | b: dw
+       | ^
+snippet:6:1: error: no UNION is waiting for this ENDU
+     6 | endu
+       | ^
+snippet:7:1: error: "e" is a reserved word, so a label can't have it as its name
+     7 | e: db 1
+       | ^
+6 errors, so there's no ROM
+== SECTION "a",ROM0[0]\nunion\na: db 3\nendu
+snippet:2:1: error: a UNION has to be in RAM: in ROM there'd be two bytes for one place
+     2 | union
+       | ^
+snippet:3:1: error: "a" is a reserved word, so a label can't have it as its name
+     3 | a: db 3
+       | ^
+snippet:4:1: error: no UNION is waiting for this ENDU
+     4 | endu
+       | ^
+3 errors, so there's no ROM
+== section "w",wram0[$c000]\nunion\naa: ds 3
+snippet:2:1: error: this UNION has no ENDU
+     2 | union
+       | ^
+1 error, so there's no ROM
+== section "w",wram0[$c000]\nunion\naa: ds 3\nendsection\nnextu\nendu
+snippet:2:1: error: this UNION has no ENDU
+     2 | union
+       | ^
+snippet:5:1: error: no UNION is waiting for this NEXTU
+     5 | nextu
+       | ^
+snippet:6:1: error: no UNION is waiting for this ENDU
+     6 | endu
+       | ^
+3 errors, so there's no ROM
+== SECTION "sa",ROM0[0]\nload "w",wram0[$c000]\nunion\naa: ds 3\nendu\nendl
+snippet:3:1: error: a UNION has to be in RAM: in ROM there'd be two bytes for one place
+     3 | union
+       | ^
+snippet:5:1: error: no UNION is waiting for this ENDU
+     5 | endu
+       | ^
+2 errors, so there's no ROM
+== DEF x EQU 1 +
+snippet:1:14: error: a value belongs here, not the end of the line
+     1 | DEF x EQU 1 +
+       |              ^
+1 error, so there's no ROM
+== DEF x EQU (1 + 2
+snippet:1:17: error: a ) belongs here, not the end of the line
+     1 | DEF x EQU (1 + 2
+       |                 ^
+1 error, so there's no ROM
+== DEF x EQU 1 / 0
+snippet:1:13: error: this divides by zero
+     1 | DEF x EQU 1 / 0
+       |             ^
+1 error, so there's no ROM
+== DEF x EQU 5 % 0
+snippet:1:13: error: this divides by zero
+     1 | DEF x EQU 5 % 0
+       |             ^
+1 error, so there's no ROM
+== DEF x EQU 2 ** -1
+snippet:1:13: error: a power has to be 0 or more
+     1 | DEF x EQU 2 ** -1
+       |             ^
+1 error, so there's no ROM
+== PRINTLN 1 +
+snippet:1:12: error: a value belongs here, not the end of the line
+     1 | PRINTLN 1 +
+       |            ^
+1 error, so there's no ROM
+== PRINTLN "abc
+snippet:1:9: error: this has no closing quote
+     1 | PRINTLN "abc
+       |         ^
+1 error, so there's no ROM
+== PRINTLN 5 ++ "a"
+snippet:1:9: error: a string belongs here, and this is a number
+     1 | PRINTLN 5 ++ "a"
+       |         ^
+1 error, so there's no ROM
+== PRINTLN 1.5q40
+snippet:1:9: error: a fixed-point number has 1 to 31 fraction bits
+     1 | PRINTLN 1.5q40
+       |         ^
+1 error, so there's no ROM
+== PRINTLN $
+snippet:1:9: error: a number's digits belong here
+     1 | PRINTLN $
+       |         ^
+1 error, so there's no ROM
+== PRINTLN %2
+snippet:1:9: error: a number's digits belong here
+     1 | PRINTLN %2
+       |         ^
+1 error, so there's no ROM
+== PRINTLN 12_
+snippet:1:9: error: in a number, a _ goes between two digits
+     1 | PRINTLN 12_
+       |         ^
+1 error, so there's no ROM
+== PRINTLN 1__2
+snippet:1:9: error: in a number, a _ goes between two digits
+     1 | PRINTLN 1__2
+       |         ^
+1 error, so there's no ROM
+== PRINTLN `01234
+$305
+snippet:1:14: error: this line should end here, and goes on with a number
+     1 | PRINTLN `01234
+       |              ^
+1 error, so there's no ROM
+== PRINTLN `000000000
+snippet:1:9: error: only the first eight pixels of this fit in a number
+     1 | PRINTLN `000000000
+       |         ^
+$0
+1 error, so there's no ROM
+== PRINTLN 'ab'
+snippet:1:9: error: a character has to stand for one number, and this stands for 2
+     1 | PRINTLN 'ab'
+       |         ^
+1 error, so there's no ROM
+== PRINTLN ''
+snippet:1:9: error: a character has to stand for one number, and this stands for 0
+     1 | PRINTLN ''
+       |         ^
+1 error, so there's no ROM
+== PRINTLN "\\q"
+snippet:1:9: error: there is no \\q in a string
+     1 | PRINTLN "\q"
+       |         ^
+1 error, so there's no ROM
+== PRINTLN "{x}"
+snippet:1:9: error: "x" isn't defined
+     1 | PRINTLN "{x}"
+       |         ^
+1 error, so there's no ROM
+== PRINTLN "{d:}"
+snippet:1:9: error: a symbol's name belongs between { and }
+     1 | PRINTLN "{d:}"
+       |         ^
+1 error, so there's no ROM
+== PRINTLN STRLEN(5)
+snippet:1:16: error: a string belongs here, and this is a number
+     1 | PRINTLN STRLEN(5)
+       |                ^
+1 error, so there's no ROM
+== PRINTLN STRLEN("a"
+snippet:1:19: error: a ) belongs here, not the end of the line
+     1 | PRINTLN STRLEN("a"
+       |                   ^
+1 error, so there's no ROM
+== PRINTLN STRCAT("a", 5)
+snippet:1:21: error: a string belongs here, and this is a number
+     1 | PRINTLN STRCAT("a", 5)
+       |                     ^
+1 error, so there's no ROM
+== PRINTLN BITWIDTH("ab")
+snippet:1:18: error: a number belongs here, and this string stands for 2 of them
+     1 | PRINTLN BITWIDTH("ab")
+       |                  ^
+1 error, so there's no ROM
+== PRINTLN STRFMT("%d")
+snippet:1:9: error: this has more formats than values after it
+     1 | PRINTLN STRFMT("%d")
+       |         ^
+1 error, so there's no ROM
+== PRINTLN STRFMT("%d", 1, 2)
+snippet:1:23: error: this has more values than formats before it
+     1 | PRINTLN STRFMT("%d", 1, 2)
+       |                       ^
+1 error, so there's no ROM
+== PRINTLN STRFMT("%s", 1)
+snippet:1:22: error: this format is for a string, and this is a number
+     1 | PRINTLN STRFMT("%s", 1)
+       |                      ^
+1 error, so there's no ROM
+== PRINTLN STRFMT("%d", "a")
+snippet:1:22: error: this format is for a number, and this is a string
+     1 | PRINTLN STRFMT("%d", "a")
+       |                      ^
+1 error, so there's no ROM
+== PRINTLN HIGH(hl)
+snippet:1:9: error: a number belongs here, and this is a register
+     1 | PRINTLN HIGH(hl)
+       |         ^
+1 error, so there's no ROM
+== PRINTLN BANK(nothing)
+snippet:1:9: error: this has to be known here, and "nothing" isn't defined
+     1 | PRINTLN BANK(nothing)
+       |         ^
+1 error, so there's no ROM
+== PRINTLN SIZEOF("nothing")
+snippet:1:9: error: this has to be known here, and there is no section "nothing" yet
+     1 | PRINTLN SIZEOF("nothing")
+       |         ^
+1 error, so there's no ROM
+== PRINTLN DEF(5)
+snippet:1:13: error: a name belongs here, not a number
+     1 | PRINTLN DEF(5)
+       |             ^
+1 error, so there's no ROM
+== PRINTLN nothing
+snippet:1:9: error: this has to be known here, and "nothing" isn't defined
+     1 | PRINTLN nothing
+       |         ^
+1 error, so there's no ROM
+== PRINTLN @
+snippet:1:9: error: there's no address here: no SECTION has begun
+     1 | PRINTLN @
+       |         ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ds -1
+snippet:2:5: error: space can't be -1 bytes long
+     2 |  ds -1
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ds 1,
+snippet:2:7: error: a value belongs here, not the end of the line
+     2 |  ds 1,
+       |       ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n db ,1
+snippet:2:5: error: a value belongs here, not a comma
+     2 |  db ,1
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n jr nothing
+snippet:2:5: error: "nothing" isn't defined
+     2 |  jr nothing
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\nx: ds 200\n jr x
+snippet:3:5: error: this is -202 bytes away, and JR reaches from -128 to 127: use JP
+     3 |  jr x
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n jr x\n ds 200\nx:
+snippet:2:5: error: this is 200 bytes away, and JR reaches from -128 to 127: use JP
+     2 |  jr x
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n jr x\n ds 128\nx:
+snippet:2:5: error: this is 128 bytes away, and JR reaches from -128 to 127: use JP
+     2 |  jr x
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\nx: ds 127\n jr x
+snippet:3:5: error: this is -129 bytes away, and JR reaches from -128 to 127: use JP
+     3 |  jr x
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ldh a, [$44]
+snippet:2:9: error: LDH reaches from $FF00 to $FFFF, and this is $0044
+     2 |  ldh a, [$44]
+       |         ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ldh a, [x]\nSECTION "v", WRAM0\nx: db
+snippet:2:9: error: LDH reaches from $FF00 to $FFFF, and this is $C000
+     2 |  ldh a, [x]
+       |         ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n rst x\nx:
+snippet:2:6: error: RST goes to 0, 8, $10, $18, $20, $28, $30 or $38, and this is $0001: use CALL
+     2 |  rst x
+       |      ^
+1 error, so there's no ROM
+== SECTION "a", ROM0[5]\nx: rst x
+snippet:2:8: error: RST goes to 0, 8, $10, $18, $20, $28, $30 or $38, and this is $0005: use CALL
+     2 | x: rst x
+       |        ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n bit x, a\nDEF x EQU 8
+snippet:2:6: error: a byte's bits go from 0 to 7, and this is 8
+     2 |  bit x, a
+       |      ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n bit 8, a
+snippet:2:6: error: a byte's bits go from 0 to 7, and this is 8
+     2 |  bit 8, a
+       |      ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n rst 5
+snippet:2:6: error: RST goes to 0, 8, $10, $18, $20, $28, $30 or $38, and this is $0005: use CALL
+     2 |  rst 5
+       |      ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\nx:\nx:
+snippet:3:1: error: "x" is already defined, at snippet:2
+     3 | x:
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\nx:\nDEF x EQU 1
+snippet:3:5: error: "x" is already defined, at snippet:2
+     3 | DEF x EQU 1
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\nx.y.z:
+snippet:2:1: error: "x.y.z" can't be a label's name: it has one dot at most, with something after it
+     2 | x.y.z:
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\nx.:
+snippet:2:1: error: "x." can't be a label's name: it has one dot at most, with something after it
+     2 | x.:
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\ndb:
+snippet:2:1: error: "db" is a reserved word, so a label can't have it as its name
+     2 | db:
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\nx:\n.y:\n.y:
+snippet:4:1: error: "x.y" is already defined, at snippet:3
+     4 | .y:
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ld [$FF01+c], a
+snippet:2:6: error: only $FF00 can be added to C in an address
+     2 |  ld [$FF01+c], a
+       |      ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ld a, [c+$FF00]
+snippet:2:10: error: a ] belongs here, not an operator
+     2 |  ld a, [c+$FF00]
+       |          ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ld [hl+1], a
+snippet:2:9: error: the SM83 can't add to HL in an address: only [hl], [hl+] and [hl-] exist
+     2 |  ld [hl+1], a
+       |         ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ld a, HIGH(bc) + 1
+snippet:2:8: error: a register can't be part of an expression
+     2 |  ld a, HIGH(bc) + 1
+       |        ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ld a, b + 1
+snippet:2:10: error: this line should end here, and goes on with an operator
+     2 |  ld a, b + 1
+       |          ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ld !a, 1
+snippet:2:6: error: a value belongs here, and "a" is a reserved word
+     2 |  ld !a, 1
+       |      ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n nop nop
+snippet:2:6: error: a value belongs here, and "nop" is a reserved word
+     2 |  nop nop
+       |      ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n nop,
+snippet:2:5: error: a value belongs here, not a comma
+     2 |  nop,
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ld a 5
+snippet:2:2: error: the SM83 has no "ld a"
+     2 |  ld a 5
+       |  ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ds $4001
+snippet:1:1: error: the section "a" (16385 bytes) is larger than ROM0, which has 16384 bytes
+     1 | SECTION "a", ROM0
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ds $4000\nSECTION "b", ROM0\n db 1
+snippet:3:1: error: there's no room left for the section "b" (1 byte) in ROM0
+     3 | SECTION "b", ROM0
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0[$100]\n ds 5\nSECTION "b", ROM0[$104]\n ds 5
+snippet:1:1: error: the section "a" (5 bytes, at $0100) runs into "b", which starts at $0104
+     1 | SECTION "a", ROM0[$100]
+       | ^
+1 error, so there's no ROM
+== SECTION "a", HRAM\n ds 128
+snippet:1:1: error: the section "a" (128 bytes) is larger than HRAM, which has 127 bytes
+     1 | SECTION "a", HRAM
+       | ^
+1 error, so there's no ROM
+== SECTION "a", OAM\n ds 161
+snippet:1:1: error: the section "a" (161 bytes) is larger than OAM, which has 160 bytes
+     1 | SECTION "a", OAM
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROMX, BANK[0]
+snippet:1:1: error: ROMX has no bank 0
+     1 | SECTION "a", ROMX, BANK[0]
+       | ^
+1 error, so there's no ROM
+== SECTION "a", VRAM, BANK[2]
+snippet:1:1: error: VRAM has no bank 2
+     1 | SECTION "a", VRAM, BANK[2]
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0[$8000]
+snippet:1:1: error: ROM0 goes from $0000 to $3FFF, and $8000 isn't in it
+     1 | SECTION "a", ROM0[$8000]
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0[$101], ALIGN[8]
+snippet:1:1: error: the section "a" is at $0101, and that isn't aligned as this asks
+     1 | SECTION "a", ROM0[$101], ALIGN[8]
+       | ^
+1 error, so there's no ROM
+== SECTION "a", WRAM0\n nop
+snippet:2:2: error: there's nothing to fill WRAM0 with when the Game Boy starts: only ROM has code and data in it
+     2 |  nop
+       |  ^
+1 error, so there's no ROM
+== SECTION "a", WRAM0\n db 1
+snippet:2:5: error: there's nothing to fill WRAM0 with when the Game Boy starts: only ROM has code and data in it
+     2 |  db 1
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", WRAM0\n ds 5, 1
+snippet:2:6: error: there's nothing to fill WRAM0 with when the Game Boy starts: only ROM has code and data in it
+     2 |  ds 5, 1
+       |      ^
+1 error, so there's no ROM
+== SECTION "a", BADTYPE
+snippet:1:14: error: ROM0, ROMX, VRAM, SRAM, WRAM0, WRAMX, OAM or HRAM belongs here, not "BADTYPE"
+     1 | SECTION "a", BADTYPE
+       |              ^
+1 error, so there's no ROM
+== SECTION a, ROM0
+snippet:1:9: error: a value belongs here, and "a" is a reserved word
+     1 | SECTION a, ROM0
+       |         ^
+1 error, so there's no ROM
+== SECTION "a"
+snippet:1:12: error: a comma, and then the type of the section, belongs here, not the end of the line
+     1 | SECTION "a"
+       |            ^
+1 error, so there's no ROM
+== SECTION "a", WRAM0\nx: db\nSECTION "b", ROM0\nLOAD "a", WRAM0\nENDL
+snippet:4:1: error: there's a section "a" already, at snippet:1: only a FRAGMENT or a UNION can be gone on with, and each part has to say it's one
+     4 | LOAD "a", WRAM0
+       | ^
+snippet:5:1: error: no LOAD is waiting for this ENDL
+     5 | ENDL
+       | ^
+2 errors, so there's no ROM
+== MACRO m\n PRINTLN "\\2"\nENDM\n m 1
+snippet:2:10: error: there is no argument 2: the macro was given 1
+     2 |  PRINTLN "\2"
+       |          ^
+  in macro "m", used at snippet:4
+1 error, so there's no ROM
+== MACRO m\n PRINTLN "\\<5>"\nENDM\n m 1
+snippet:2:10: error: there is no argument 5: the macro was given 1
+     2 |  PRINTLN "\<5>"
+       |          ^
+  in macro "m", used at snippet:4
+1 error, so there's no ROM
+== MACRO m\n PRINTLN "\\<-2>"\nENDM\n m 1
+snippet:2:10: error: there is no argument -2: the macro was given 1
+     2 |  PRINTLN "\<-2>"
+       |          ^
+  in macro "m", used at snippet:4
+1 error, so there's no ROM
+== MACRO m\n m\nENDM\n m
+snippet:2:3: error: this is 128 levels deep: does something here use itself?
+     2 |  m
+       |   ^
+  in macro "m", used at snippet:2
+  in macro "m", used at snippet:2
+  in macro "m", used at snippet:2
+  in macro "m", used at snippet:2
+  in macro "m", used at snippet:2
+  ... 119 more between ...
+  in macro "m", used at snippet:2
+  in macro "m", used at snippet:2
+  in macro "m", used at snippet:2
+  in macro "m", used at snippet:4
+1 error, so there's no ROM
+== MACRO m\n PRINTLN "x"
+snippet:1:1: error: this macro has no ENDM
+     1 | MACRO m
+       | ^
+1 error, so there's no ROM
+== MACRO 5\nENDM
+snippet:1:7: error: the name of a macro belongs here, not a number
+     1 | MACRO 5
+       |       ^
+1 error, so there's no ROM
+== MACRO a.b\nENDM
+snippet:1:7: error: "a.b" begins with "a", which is a reserved word
+     1 | MACRO a.b
+       |       ^
+1 error, so there's no ROM
+== MACRO ld\nENDM
+snippet:1:7: error: "ld" is a reserved word: write #ld to use it as a name
+     1 | MACRO ld
+       |       ^
+1 error, so there's no ROM
+== REPT 3\n PRINTLN "x"
+snippet:1:1: error: this loop has no ENDR
+     1 | REPT 3
+       | ^
+1 error, so there's no ROM
+== REPT x\nENDR
+snippet:1:6: error: this has to be known here, and "x" isn't defined
+     1 | REPT x
+       |      ^
+1 error, so there's no ROM
+== ENDR
+snippet:1:1: error: no REPT or FOR is waiting for this ENDR
+     1 | ENDR
+       | ^
+1 error, so there's no ROM
+== ENDM
+snippet:1:1: error: no MACRO is waiting for this ENDM
+     1 | ENDM
+       | ^
+1 error, so there's no ROM
+== ELSE
+snippet:1:1: error: no IF is waiting for this ELSE
+     1 | ELSE
+       | ^
+1 error, so there's no ROM
+== ENDC
+snippet:1:1: error: no IF is waiting for this ENDC
+     1 | ENDC
+       | ^
+1 error, so there's no ROM
+== IF 1\n PRINTLN "x"
+x
+snippet:1:1: error: this IF has no ENDC
+     1 | IF 1
+       | ^
+1 error, so there's no ROM
+== IF 1\nELSE\n PRINTLN "x"
+snippet:1:1: error: this IF has no ENDC
+     1 | IF 1
+       | ^
+1 error, so there's no ROM
+== IF 1 PRINTLN "x"\nENDC
+snippet:1:6: error: this line should end here, and goes on with "PRINTLN"
+     1 | IF 1 PRINTLN "x"
+       |      ^
+1 error, so there's no ROM
+== FOR 5, 3\nENDR
+snippet:1:5: error: the name of a variable belongs here, not a number
+     1 | FOR 5, 3
+       |     ^
+1 error, so there's no ROM
+== FOR x, 3 PRINTLN 5\nENDR
+snippet:1:10: error: this line should end here, and goes on with "PRINTLN"
+     1 | FOR x, 3 PRINTLN 5
+       |          ^
+1 error, so there's no ROM
+== DEF x EQU 5\nFOR x, 3\nENDR
+snippet:2:5: error: "x" is defined already, and isn't a variable
+     2 | FOR x, 3
+       |     ^
+1 error, so there's no ROM
+== FOR x, 1, 2, 3, 4\nENDR
+snippet:1:15: error: this line should end here, and goes on with a comma
+     1 | FOR x, 1, 2, 3, 4
+       |               ^
+1 error, so there's no ROM
+== BREAK
+snippet:1:1: error: BREAK only means something in a loop
+     1 | BREAK
+       | ^
+1 error, so there's no ROM
+== SHIFT
+snippet:1:1: error: SHIFT only means something in a macro
+     1 | SHIFT
+       | ^
+1 error, so there's no ROM
+== \\1
+snippet:1:1: error: a macro argument, outside of a macro
+     1 | \1
+       | ^
+1 error, so there's no ROM
+== PRINTLN \\1
+snippet:1:8: error: a macro argument, outside of a macro
+     1 | PRINTLN \1
+       |        ^
+1 error, so there's no ROM
+== PRINTLN \\@
+snippet:1:8: error: this only means something in a macro or a loop
+     1 | PRINTLN \@
+       |        ^
+1 error, so there's no ROM
+== PRINTLN __SCOPE__
+snippet:1:9: error: __SCOPE__ has no value here: no SECTION has begun
+     1 | PRINTLN __SCOPE__
+       |         ^
+1 error, so there's no ROM
+== PURGE nothing
+snippet:1:7: error: "nothing" isn't defined
+     1 | PURGE nothing
+       |       ^
+1 error, so there's no ROM
+== DEF x EQUS 5
+snippet:1:12: error: a string belongs here, and this is a number
+     1 | DEF x EQUS 5
+       |            ^
+1 error, so there's no ROM
+== DEF x EQU "ab"
+snippet:1:11: error: a number belongs here, and this string stands for 2 of them
+     1 | DEF x EQU "ab"
+       |           ^
+1 error, so there's no ROM
+== DEF x
+snippet:1:6: error: =, EQU, EQUS, RB, RW or RL belongs here, not the end of the line
+     1 | DEF x
+       |      ^
+1 error, so there's no ROM
+== DEF 5 EQU 5
+snippet:1:5: error: the name of a symbol belongs here, not a number
+     1 | DEF 5 EQU 5
+       |     ^
+1 error, so there's no ROM
+== DEF x EQU 1\nDEF x = 2
+snippet:2:5: error: "x" is already defined, at snippet:1
+     2 | DEF x = 2
+       |     ^
+1 error, so there's no ROM
+== DEF x = 1\nDEF x EQU 2
+snippet:2:5: error: "x" is already defined, at snippet:1
+     2 | DEF x EQU 2
+       |     ^
+1 error, so there's no ROM
+== DEF x EQUS "x"\nx
+snippet:2:1: error: this line never stops expanding
+     2 | x
+       | ^
+1 error, so there's no ROM
+== CHARMAP "a"
+snippet:1:12: error: a comma belongs here, not the end of the line
+     1 | CHARMAP "a"
+       |            ^
+1 error, so there's no ROM
+== CHARMAP "", 1
+snippet:1:9: error: there has to be a character here
+     1 | CHARMAP "", 1
+       |         ^
+1 error, so there's no ROM
+== SETCHARMAP nothing
+snippet:1:12: error: there is no character map "nothing"
+     1 | SETCHARMAP nothing
+       |            ^
+1 error, so there's no ROM
+== POPC
+snippet:1:1: error: no PUSHC is waiting for this
+     1 | POPC
+       | ^
+1 error, so there's no ROM
+== POPS
+snippet:1:1: error: no PUSHS is waiting for this
+     1 | POPS
+       | ^
+1 error, so there's no ROM
+== POPO
+snippet:1:1: error: no PUSHO is waiting for this
+     1 | POPO
+       | ^
+1 error, so there's no ROM
+== OPT z5
+snippet:1:5: error: there is no option "z5" here: b, g, p and Q are the ones that can change
+     1 | OPT z5
+       |     ^
+1 error, so there's no ROM
+== OPT Q50
+snippet:1:5: error: a fixed-point number has 1 to 31 fraction bits
+     1 | OPT Q50
+       |     ^
+1 error, so there's no ROM
+== OPT b1
+snippet:1:5: error: OPT b takes two characters, for 0 and 1
+     1 | OPT b1
+       |     ^
+1 error, so there's no ROM
+== OPT p300
+snippet:1:5: error: OPT p takes a byte
+     1 | OPT p300
+       |     ^
+1 error, so there's no ROM
+== ASSERT 1 == 2
+snippet:1:1: error: this isn't so
+     1 | ASSERT 1 == 2
+       | ^
+1 error, so there's no ROM
+== ASSERT WARN, 0\nPRINTLN 1
+snippet:1:1: error: this isn't so
+     1 | ASSERT WARN, 0
+       | ^
+$1
+1 error, so there's no ROM
+== FAIL "x"
+snippet:1:1: error: x
+     1 | FAIL "x"
+       | ^
+1 error, so there's no ROM
+== WARN "x"
+snippet:1:1: error: x
+     1 | WARN "x"
+       | ^
+1 error, so there's no ROM
+== INCLUDE "there is no such file"
+snippet:1:1: error: there is no file "there is no such file"
+     1 | INCLUDE "there is no such file"
+       | ^
+1 error, so there's no ROM
+== INCBIN "there is no such file"
+snippet:1:1: error: this has to be in a SECTION, and none has begun
+     1 | INCBIN "there is no such file"
+       | ^
+1 error, so there's no ROM
+== /* a comment with no end\n PRINTLN 5
+snippet:1:1: error: this comment has no closing */
+     1 | /* a comment with no end
+       | ^
+1 error, so there's no ROM
+== PRINTLN \\ 5
+snippet:1:9: error: a \ here has to be the last thing on its line
+     1 | PRINTLN \ 5
+       |         ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n jr :-
+snippet:2:5: error: this goes too far back: only 0 labels without a name come before it
+     2 |  jr :-
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n jr :+
+snippet:2:5: error: this nearby label isn't defined
+     2 |  jr :+
+       |     ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n: nop\n:: nop
+snippet:3:1: error: a line can't begin with a ::
+     3 | :: nop
+       | ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ld a, 1 :: PRINTLN 5
+snippet:2:13: error: an instruction or data belongs after ::, not "PRINTLN"
+     2 |  ld a, 1 :: PRINTLN 5
+       |             ^
+1 error, so there's no ROM
+== SECTION "a", ROM0\n ld a, 1 ::
+snippet:2:12: error: an instruction or data belongs after ::, not the end of the line
+     2 |  ld a, 1 ::
+       |            ^
+1 error, so there's no ROM
+== PRINTLN 4294967295, 4294967296
+snippet:1:21: error: this number doesn't fit in 32 bits, and counts as 0
+     1 | PRINTLN 4294967295, 4294967296
+       |                     ^
+$FFFFFFFF$0
+1 error, so there's no ROM
+== PRINTLN 1 === 1
+snippet:1:9: error: a string belongs here, and this is a number
+     1 | PRINTLN 1 === 1
+       |         ^
+1 error, so there's no ROM
+== PRINTLN 4294967297, 42949672954294967296, 5000000000.5, 70000.5
+snippet:1:9: error: this number doesn't fit in 32 bits, and counts as 0
+     1 | PRINTLN 4294967297, 42949672954294967296, 5000000000.5, 70000.5
+       |         ^
+snippet:1:21: error: this number doesn't fit in 32 bits, and counts as 0
+     1 | PRINTLN 4294967297, 42949672954294967296, 5000000000.5, 70000.5
+       |                     ^
+snippet:1:43: error: this number doesn't fit in 32 bits, and counts as 0
+     1 | PRINTLN 4294967297, 42949672954294967296, 5000000000.5, 70000.5
+       |                                           ^
+snippet:1:57: error: this number doesn't fit beside 16 fraction bits, and counts as 0
+     1 | PRINTLN 4294967297, 42949672954294967296, 5000000000.5, 70000.5
+       |                                                         ^
+$0$0$8000$0
+4 errors, so there's no ROM
+== println __SCOPE__
+snippet:1:9: error: __SCOPE__ has no value here: no SECTION has begun
+     1 | println __SCOPE__
+       |         ^
+1 error, so there's no ROM
+== section "a",rom0\npops.zz:
+snippet:2:1: error: "pops.zz" begins with "pops", which is a reserved word
+     2 | pops.zz:
+       | ^
+1 error, so there's no ROM
+== section "a",rom0\ncall ld.x
+snippet:2:6: error: "ld.x" begins with "ld", which is a reserved word
+     2 | call ld.x
+       |      ^
+1 error, so there's no ROM
+== SECTION "a",ROM0[$100100]
+snippet:1:1: error: there is no address $100100
+     1 | SECTION "a",ROM0[$100100]
+       | ^
+1 error, so there's no ROM
+== SECTION "a",ROM0[-1]
+snippet:1:1: error: there is no address $FFFFFFFF
+     1 | SECTION "a",ROM0[-1]
+       | ^
+1 error, so there's no ROM
+== section fragment "xx",rom0\nds 33\nsection fragment "xx",rom0[8]\ndb 1
+snippet:3:1: error: the section "xx" can't go on at $0008: there are 33 bytes of it already
+     3 | section fragment "xx",rom0[8]
+       | ^
+1 error, so there's no ROM
+== macro mm\nendm\nexport mm
+snippet:3:8: error: only labels and numbers can be exported, and this is neither
+     3 | export mm
+       |        ^
+1 error, so there's no ROM
+== OPT Q8,,\nPRINTLN 1.0
+snippet:1:8: error: an option belongs here
+     1 | OPT Q8,,
+       |        ^
+$100
+1 error, so there's no ROM
+== SECTION "a",ROM0\nadd sp, 127\nadd sp, 128\nadd sp, -128\nadd sp, -129\nld hl, sp + 200\nld hl, sp - 200
+snippet:3:9: error: 128 doesn't fit: what's added to SP goes from -128 to 127
+     3 | add sp, 128
+       |         ^
+snippet:5:9: error: -129 doesn't fit: what's added to SP goes from -128 to 127
+     5 | add sp, -129
+       |         ^
+snippet:6:11: error: 200 doesn't fit: what's added to SP goes from -128 to 127
+     6 | ld hl, sp + 200
+       |           ^
+snippet:7:11: error: -200 doesn't fit: what's added to SP goes from -128 to 127
+     7 | ld hl, sp - 200
+       |           ^
+4 errors, so there's no ROM
+== CHARMAP "a", 5, 6, 7\nPRINTLN CHARVAL("a", -4), CHARVAL("a", 3)
+snippet:2:9: error: "a" stands for only 3
+     2 | PRINTLN CHARVAL("a", -4), CHARVAL("a", 3)
+       |         ^
+snippet:2:27: error: "a" stands for only 3
+     2 | PRINTLN CHARVAL("a", -4), CHARVAL("a", 3)
+       |                           ^
+$5$0
+2 errors, so there's no ROM
+== SECTION "a",ROM0\ndb 1\nPRINTLN SIZEOF("a")
+snippet:3:9: error: this has to be known here, and it depends on the section "a", which isn't finished or has no place yet
+     3 | PRINTLN SIZEOF("a")
+       |         ^
+1 error, so there's no ROM
+== IF 1\nREPT 1\nENDC\nENDR
+snippet:3:1: error: no IF is waiting for this ENDC
+     3 | ENDC
+       | ^
+  in turn 1 of the loop at snippet:2
+snippet:1:1: error: this IF has no ENDC
+     1 | IF 1
+       | ^
+2 errors, so there's no ROM
+== IF 1\nMACRO m\nELSE\nENDM\nm\nENDC
+snippet:3:1: error: no IF is waiting for this ELSE
+     3 | ELSE
+       | ^
+  in macro "m", used at snippet:5
+1 error, so there's no ROM
+== PRINTLN STRBYTE("abc", 3), STRBYTE("abc", -4), STRBYTE("abc", -3), STRBYTE("", 0), STRBYTE("", -1)
+snippet:1:9: error: this string has only 3 bytes
+     1 | PRINTLN STRBYTE("abc", 3), STRBYTE("abc", -4), STRBYTE("abc", -3), STRBYTE("", 0), STRBYTE("", -1)
+       |         ^
+snippet:1:28: error: this string has only 3 bytes
+     1 | PRINTLN STRBYTE("abc", 3), STRBYTE("abc", -4), STRBYTE("abc", -3), STRBYTE("", 0), STRBYTE("", -1)
+       |                            ^
+snippet:1:68: error: this string has only 0 bytes
+     1 | PRINTLN STRBYTE("abc", 3), STRBYTE("abc", -4), STRBYTE("abc", -3), STRBYTE("", 0), STRBYTE("", -1)
+       |                                                                    ^
+snippet:1:84: error: this string has only 0 bytes
+     1 | PRINTLN STRBYTE("abc", 3), STRBYTE("abc", -4), STRBYTE("abc", -3), STRBYTE("", 0), STRBYTE("", -1)
+       |                                                                                    ^
+$0$61$61$0$0
+4 errors, so there's no ROM
+== PRINTLN STRCHAR("abc", 3), "|", STRCHAR("abc", -4), "|", STRCHAR("abc", -3), "|", STRCHAR("", 0), "|", STRCHAR("", -1)
+snippet:1:9: error: this string has only 3 characters
+     1 | PRINTLN STRCHAR("abc", 3), "|", STRCHAR("abc", -4), "|", STRCHAR("abc", -3), "|", STRCHAR("", 0), "|", STRCHAR("", -1)
+       |         ^
+snippet:1:33: error: this string has only 3 characters
+     1 | PRINTLN STRCHAR("abc", 3), "|", STRCHAR("abc", -4), "|", STRCHAR("abc", -3), "|", STRCHAR("", 0), "|", STRCHAR("", -1)
+       |                                 ^
+snippet:1:83: error: this string has only 0 characters
+     1 | PRINTLN STRCHAR("abc", 3), "|", STRCHAR("abc", -4), "|", STRCHAR("abc", -3), "|", STRCHAR("", 0), "|", STRCHAR("", -1)
+       |                                                                                   ^
+snippet:1:104: error: this string has only 0 characters
+     1 | PRINTLN STRCHAR("abc", 3), "|", STRCHAR("abc", -4), "|", STRCHAR("abc", -3), "|", STRCHAR("", 0), "|", STRCHAR("", -1)
+       |                                                                                                        ^
+|a|a||
+4 errors, so there's no ROM
+== PRINTLN STRSLICE("abc", -9, 2), "|", STRSLICE("abc", 9), "|", STRSUB("abc", 0), "|", STRSUB("abc", -9, 2), "|", CHARSUB("abc", 0), "|", CHARSUB("abc", 9)
+snippet:1:137: error: this string has only 3 characters
+     1 | PRINTLN STRSLICE("abc", -9, 2), "|", STRSLICE("abc", 9), "|", STRSUB("abc", 0), "|", STRSUB("abc", -9, 2), "|", CHARSUB("abc", 0), "|", CHARSUB("abc", 9)
+       |                                                                                                                                         ^
+ab||abc|ab|a|
+1 error, so there's no ROM
+== PRINTLN STRSLICE("abc", 2, 1), "|", STRSUB("abc", 2, 9), "|", STRSUB("abc", 9, 1), "|", CHARSUB("abc", -9), "|", STRRPL("aaa", "aa", "b"), "|", STRRPL("abc", "", "x")
+snippet:1:89: error: this string has only 3 characters
+     1 | PRINTLN STRSLICE("abc", 2, 1), "|", STRSUB("abc", 2, 9), "|", STRSUB("abc", 9, 1), "|", CHARSUB("abc", -9), "|", STRRPL("aaa", "aa", "b"), "|", STRRPL("abc", "", "x")
+       |                                                                                         ^
+|bc||a|ba|abc
+1 error, so there's no ROM
+== SECTION "a",ROM0\nds align[4, 5, 6]
+snippet:2:14: error: a ] belongs here, not a comma
+     2 | ds align[4, 5, 6]
+       |              ^
+1 error, so there's no ROM
+== rept 3\nprintln "a"\nif 1\nbreak\nendr\nprintln  "z"
+a
+snippet:3:1: error: this IF has no ENDC
+     3 | if 1
+       | ^
+  in turn 1 of the loop at snippet:1
+z
+1 error, so there's no ROM
+== rept 3\nprintln "a"\nbreak\nendc\nendr\nprintln  "z"
+a
+snippet:4:1: error: no IF is waiting for this ENDC
+     4 | endc
+       | ^
+  in turn 1 of the loop at snippet:1
+z
+1 error, so there's no ROM
+== rept 3\nprintln "a"\nif 1\nbreak\nendc\nif 1\nendr\nprintln  "z"
+a
+snippet:6:1: error: this IF has no ENDC
+     6 | if 1
+       | ^
+  in turn 1 of the loop at snippet:1
+z
+1 error, so there's no ROM
+== if 0\nelse\nelse\nendc
+snippet:3:1: error: this IF has had its ELSE
+     3 | else
+       | ^
+1 error, so there's no ROM
+== if 0\nelse\nelif 1\nendc
+snippet:3:1: error: this IF has had its ELSE
+     3 | elif 1
+       | ^
+1 error, so there's no ROM
+== if 0\nif 1\nelse\nelse\nendc\nendc
+snippet:4:1: error: this IF has had its ELSE
+     4 | else
+       | ^
+1 error, so there's no ROM
+== if 1\nelif 1\nelse\nelse\nendc
+snippet:4:1: error: this IF has had its ELSE
+     4 | else
+       | ^
+1 error, so there's no ROM
+== tests/messages/files.asm
+files.asm:2:5: error: "trace.inc" has 41 bytes, and this starts at 10000
+     2 |     INCBIN "trace.inc", 10000
+       |     ^
+files.asm:3:5: error: "trace.inc" has 41 bytes, and this goes on to 10001
+     3 |     INCBIN "trace.inc", 1, 10000
+       |     ^
+files.asm:4:5: error: a piece of a file can't be -1 bytes long
+     4 |     INCBIN "trace.inc", 1, -1
+       |     ^
+files.asm:5:5: error: there is no file "nothing.bin"
+     5 |     INCBIN "nothing.bin"
+       |     ^
+files.asm:6:5: error: there is no file "nothing.inc"
+     6 |     INCLUDE "nothing.inc"
+       |     ^
+5 errors, so there's no ROM
+(1)
+== tests/messages/header-2.asm
+header-2.asm:4:1: warning: the section "code" was put at $0120, where the cartridge's header goes: give the header a section of its own, at $100 to $14F
+     4 | SECTION "code", ROM0
+       | ^
+(0)
+== tests/messages/header.asm
+header.asm:2:1: warning: the section "code" was put at $0000, where the cartridge's header goes: give the header a section of its own, at $100 to $14F
+     2 | SECTION "code", ROM0
+       | ^
+(0)
+== tests/messages/layout.asm
+layout.asm:16:1: error: there's no room left for the section "one more" (1 byte, bank 3) in its bank of ROMX
+    16 | SECTION "one more", ROMX, BANK[3]
+       | ^
+layout.asm:4:1: error: the section "over the end" (20 bytes, at $FFF0) goes past the end of HRAM, at $FFFE
+     4 | SECTION "over the end", HRAM[$FFF0]
+       | ^
+layout.asm:6:1: error: the section "first" (16 bytes, at $0200) runs into "second", which starts at $020F
+     6 | SECTION "first", ROM0[$200]
+       | ^
+layout.asm:2:1: error: the section "large" (16385 bytes) is larger than ROMX, which has 16384 bytes
+     2 | SECTION "large", ROMX
+       | ^
+layout.asm:12:1: error: there's no room left for the section "no room" (1 byte) in OAM
+    12 | SECTION "no room", OAM
+       | ^
+5 errors, so there's no ROM
+(1)
+== tests/messages/link.asm
+link.asm:14:8: warning: "Missing" is exported, and isn't defined
+    14 | EXPORT Missing
+       |        ^
+link.asm:4:8: error: this is 213 bytes away, and JR reaches from -128 to 127: use JP
+     4 |     jr Far
+       |        ^
+link.asm:5:8: error: "Nowhere" isn't defined
+     5 |     jp Nowhere
+       |        ^
+link.asm:6:12: error: LDH reaches from $FF00 to $FFFF, and this is $00D7
+     6 |     ldh a, [Far]
+       |            ^
+link.asm:7:9: error: RST goes to 0, 8, $10, $18, $20, $28, $30 or $38, and this is $00D7: use CALL
+     7 |     rst Far
+       |         ^
+link.asm:8:9: error: a byte's bits go from 0 to 7, and this is 215
+     8 |     bit Far, a
+       |         ^
+link.asm:9:13: error: there is no section "no such section"
+     9 |     db Far, BANK("no such section"), 5 / (Far - Far)
+       |             ^
+link.asm:9:38: error: this divides by zero, or has a negative power
+     9 |     db Far, BANK("no such section"), 5 / (Far - Far)
+       |                                      ^
+link.asm:15:5: error: Far isn't at 0
+    15 |     ASSERT Far == 0, "Far isn't at 0"
+       |     ^
+link.asm:16:5: warning: it's only a warning
+    16 |     ASSERT WARN, Far == 0, "it's only a warning"
+       |     ^
+8 errors, so there's no ROM
+(1)
+== tests/messages/old.asm
+old.asm:3:1: error: to define "five", write DEF five EQU ...
+     3 | five EQU 5
+       | ^
+old.asm:4:1: error: to define "name", write DEF name EQUS ...
+     4 | name EQUS "x"
+       | ^
+old.asm:5:1: error: to give "count" a value, write DEF count = ...
+     5 | count SET 5
+       | ^
+old.asm:6:1: error: to give "count" a value, write DEF count = ...
+     6 | count = 5
+       | ^
+old.asm:7:1: error: to define "field", write DEF field RB ...
+     7 | field RB 1
+       | ^
+old.asm:8:9: error: the name of a macro belongs here, not the end of the line
+     8 | m: MACRO
+       |         ^
+old.asm:10:5: error: "GLOBAL" isn't used here: labels in other files are found by themselves; to share one, use EXPORT
+    10 |     GLOBAL five
+       |     ^
+old.asm:11:5: error: "PRINTT" isn't used here: use PRINT
+    11 |     PRINTT "x"
+       |     ^
+old.asm:12:5: error: "LDHL" isn't used here: use ld hl, sp + n
+    12 |     LDHL SP, 5
+       |     ^
+old.asm:13:5: error: "ENDIF" isn't used here: use ENDC
+    13 |     ENDIF
+       |     ^
+old.asm:14:1: error: there is no instruction, directive or macro "label": if it's a label, it needs a : after it
+    14 | label
+       | ^
+old.asm:15:5: error: the SM83 has no "ld a, [c]": for the address $FF00 + C it's ldh
+    15 |     ld a, [c]
+       |     ^
+old.asm:16:5: error: the SM83 has no "jp [hl]": it's jp hl
+    16 |     jp [hl]
+       |     ^
+old.asm:17:5: error: the SM83 has no "add hl": it's add hl, and then the pair
+    17 |     add hl
+       |     ^
+old.asm:18:5: error: the SM83 has no "push b": the stack takes pairs of registers
+    18 |     push b
+       |     ^
+old.asm:19:5: error: the SM83 has no "add b, n": arithmetic is done in A
+    19 |     add b, 5
+       |     ^
+old.asm:20:5: error: the SM83 has no "ld bc, de": copy the two halves one by one
+    20 |     ld bc, de
+       |     ^
+old.asm:21:5: error: the SM83 has no "ld [hl], [hl]": that opcode is halt
+    21 |     ld [hl], [hl]
+       |     ^
+old.asm:22:5: error: the SM83 has no "ld b, [de]": only A can be loaded from there
+    22 |     ld b, [de]
+       |     ^
+old.asm:23:5: error: the SM83 has no "ld hl, [n]": only A can be loaded from there
+    23 |     ld hl, [$1234]
+       |     ^
+stopped after 20 errors
+20 errors, so there's no ROM
+(1)
+== tests/messages/trace.asm
+trace.asm:10:2: error: the SM83 has no "ld b, [n]": only A can be loaded from there
+    10 | 	ld b, [\1]
+       | 	^
+  in macro "inner", used at trace.asm:5
+  in turn 1 of the loop at trace.asm:4
+  in macro "outer", used at trace.asm:15
+trace.asm:10:2: error: the SM83 has no "ld b, [n]": only A can be loaded from there
+    10 | 	ld b, [\1]
+       | 	^
+  in macro "inner", used at trace.asm:5
+  in turn 2 of the loop at trace.asm:4
+  in macro "outer", used at trace.asm:15
+trace.inc:1:5: error: the SM83 has no "ld c, [de]": only A can be loaded from there
+     1 |     ld c, [de]
+       |     ^
+  included at trace.asm:13
+trace.inc:2:5: warning: this FOR has no turns: from 0 it can't come to -5 by 1
+     2 |     FOR k, 0, -5
+       |     ^
+  included at trace.asm:13
+trace.asm:18:5: error: the SM83 has no "ld [hl], [hl]": that opcode is halt
+    18 |     name
+       |     ^
+trace.asm:20:7: error: space can't be -1 bytes long
+    20 |     ds {d:i} - 1
+       |       ^
+  in turn 1 of the loop at trace.asm:19
+trace.asm:22:8: warning: 300 doesn't fit in a byte, and its top bits are lost: LOW() or & $FF says that's meant
+    22 |     db 300, -200, LOW(500)
+       |        ^
+trace.asm:23:8: warning: 74565 doesn't fit in 16 bits, and its top bits are lost
+    23 |     dw $12345
+       |        ^
+5 errors, so there's no ROM
+(1)
+== nitsm83 --help
+usage: nitsm83 FILE.asm... -o GAME.gb [options]
+
+Where things are, and what to write:
+  -o FILE              the ROM
+  -I FOLDER            look here too for the files that INCLUDE and INCBIN name
+  -P FILE              include this file before each source file
+  -D NAME[=TEXT]       define NAME, as TEXT or as 1
+  --export-all         every label can be used in the other source files
+  --sym FILE           the symbols and their addresses, for a debugger
+  --map FILE           what is in each bank, and what is free
+
+The cartridge:
+  --title TEXT         the title in the header, 16 characters at most
+  --cartridge KIND     a number, or a name such as MBC1+RAM+BATTERY
+  --ram N              the header's number for the size of the cartridge's RAM
+  --color              runs on the Game Boy and on the Color
+  --color-only         runs on the Color only
+  --super              uses the Super Game Boy
+  --game-id TEXT       four characters
+  --maker TEXT         two characters
+  --old-maker N        51 when there is a --maker
+  --not-japanese       it is sold outside of Japan
+  --version N          the version of the game
+  --raw                leave the header, the checksums and the size as they are
+
+The memory:
+  --pad N              the byte where there is nothing: 0 unless this says otherwise
+  --tiny               a ROM of 32 KiB with no banks: ROM0 goes to $7FFF
+  --flat-wram          WRAM0 goes to $DFFF
+  --dmg                --flat-wram, and VRAM has one bank
+
+Messages:
+  --no-warnings        only say what is wrong
+  --strict             a warning is an error
+  --max-errors N       stop after N errors, 20 unless this says otherwise
+
+--precision N, --binary-digits XX and --gfx-digits XXXX set what OPT Q, b and g set.
+nitsm83 does not write the logo in the header: the README says why, and what it means.
+== nitsm83 
+usage: nitsm83 FILE.asm... -o GAME.gb [options]
+
+Where things are, and what to write:
+  -o FILE              the ROM
+  -I FOLDER            look here too for the files that INCLUDE and INCBIN name
+  -P FILE              include this file before each source file
+  -D NAME[=TEXT]       define NAME, as TEXT or as 1
+  --export-all         every label can be used in the other source files
+  --sym FILE           the symbols and their addresses, for a debugger
+  --map FILE           what is in each bank, and what is free
+
+The cartridge:
+  --title TEXT         the title in the header, 16 characters at most
+  --cartridge KIND     a number, or a name such as MBC1+RAM+BATTERY
+  --ram N              the header's number for the size of the cartridge's RAM
+  --color              runs on the Game Boy and on the Color
+  --color-only         runs on the Color only
+  --super              uses the Super Game Boy
+  --game-id TEXT       four characters
+  --maker TEXT         two characters
+  --old-maker N        51 when there is a --maker
+  --not-japanese       it is sold outside of Japan
+  --version N          the version of the game
+  --raw                leave the header, the checksums and the size as they are
+
+The memory:
+  --pad N              the byte where there is nothing: 0 unless this says otherwise
+  --tiny               a ROM of 32 KiB with no banks: ROM0 goes to $7FFF
+  --flat-wram          WRAM0 goes to $DFFF
+  --dmg                --flat-wram, and VRAM has one bank
+
+Messages:
+  --no-warnings        only say what is wrong
+  --strict             a warning is an error
+  --max-errors N       stop after N errors, 20 unless this says otherwise
+
+--precision N, --binary-digits XX and --gfx-digits XXXX set what OPT Q, b and g set.
+nitsm83 does not write the logo in the header: the README says why, and what it means.
+(2)
+== nitsm83 --bogus
+nitsm83: there's no option --bogus (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --bogus
+nitsm83: there's no option --bogus (nitsm83 --help lists the options)
+(2)
+== nitsm83 -o
+nitsm83: -o needs something after it (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm -o
+nitsm83: -o needs something after it (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --pad
+nitsm83: --pad needs something after it (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --pad 256
+nitsm83: "256" isn't a number that --pad can have (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --pad -1
+nitsm83: "-1" isn't a number that --pad can have (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --pad 0xg
+nitsm83: "0xg" isn't a number that --pad can have (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --precision 0
+nitsm83: --precision takes 1 to 31 (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --precision 32
+nitsm83: --precision takes 1 to 31 (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --binary-digits 012
+nitsm83: --binary-digits takes two characters (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --gfx-digits 012
+nitsm83: --gfx-digits takes four characters (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --game-id ABC
+nitsm83: --game-id takes four characters (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --maker 1
+nitsm83: --maker takes two characters (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --cartridge MBC9
+nitsm83: there's no kind of cartridge "MBC9" (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --title ABCDEFGHIJKLMNOPQ
+nitsm83: that title is 17 characters long, and there's room for 16 (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --title ABCDEFGHIJKLMNOP --color
+nitsm83: that title is 16 characters long, and there's room for 15 (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --title ABCDEFGHIJKL --game-id WXYZ
+nitsm83: that title is 12 characters long, and there's room for 11 (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm --max-errors 0
+== nitsm83 nothing.asm
+error: there is no file "nothing.asm"
+1 error, so there's no ROM
+(1)
+== nitsm83 .
+error: the file "." can't be read
+1 error, so there's no ROM
+(1)
+== nitsm83 program.asm nothing.asm
+error: there is no file "nothing.asm"
+1 error, so there's no ROM
+(1)
+== nitsm83 -o x.gb
+nitsm83: it needs a source file (nitsm83 --help lists the options)
+(2)
+== nitsm83 program.asm
+== nitsm83 program.asm -o /nowhere/x.gb
+nitsm83: "/nowhere/x.gb" can't be written
+(3)
+== nitsm83 program.asm --sym /nowhere/x.sym
+nitsm83: "/nowhere/x.sym" can't be written
+(3)
+== nitsm83 program.asm --map /nowhere/x.map
+nitsm83: "/nowhere/x.map" can't be written
+(3)
+== nitsm83 program.asm --map /dev/stdout
+Where nitsm83 put the sections: address, size in bytes, name.
+
+ROM0: 159 bytes used, 16225 free
+  $0000     63  Main
+  $003F     16  Data
+  $004F    177  (free)
+  $0100     80  Header
+  $0150  16048  (free)
+
+WRAM0: 257 bytes used, 3839 free
+  $C000    256  Stack
+  $C100      1  Variables
+  $C101   3839  (free)
+== nitsm83 sections.asm --map /dev/stdout --no-warnings
+Where nitsm83 put the sections: address, size in bytes, name.
+
+ROM0: 81 bytes used, 16303 free
+  $0000      1  z
+  $0001     25  anon
+  $001A     11  loader
+  $0025      6  pushed
+  $002B      2  frag
+  $002D    291  (free)
+  $0150     36  home
+  $0174  16012  (free)
+
+ROMX, bank 1: 3 bytes used, 16381 free
+  $4000   4096  (free)
+  $5000      3  far
+  $5003  12285  (free)
+
+ROMX, bank 2: 32 bytes used, 16352 free
+  $4000     32  data
+  $4020  16352  (free)
+
+VRAM, bank 1: 16 bytes used, 8176 free
+  $8000     16  v
+  $8010   8176  (free)
+
+SRAM, bank 1: 2 bytes used, 8190 free
+  $A000      2  p2
+  $A002   8190  (free)
+
+WRAM0: 35 bytes used, 4061 free
+  $C000      6  u
+  $C006     29  ram
+  $C023   4061  (free)
+
+WRAMX, bank 3: 6 bytes used, 4090 free
+  $D000      6  ramcode
+  $D006   4090  (free)
+
+OAM: 160 bytes used, 0 free
+  $FE00    160  o
+
+HRAM: 1 byte used, 126 free
+  $FF80      1  hr
+  $FF81    126  (free)
+== nitsm83 program.asm --strict
+== nitsm83 files-1.asm
+files-1.asm:2:13: error: "Helper" isn't defined
+     2 | Main:: call Helper
+       |             ^
+files-1.asm:3:8: error: "wShared" isn't defined
+     3 |  ld a, [wShared]
+       |        ^
+files-1.asm:4:8: error: "Helper" isn't defined
+     4 |  ld a, BANK(Helper)
+       |        ^
+3 errors, so there's no ROM
+(1)
+== nitsm83 files-1.asm files-1.asm
+files-1.asm:1:1: error: there's a section "a" already, at files-1.asm:1: only a FRAGMENT or a UNION can be gone on with, and each part has to say it's one
+     1 | SECTION "a", ROM0
+       | ^
+1 error, so there's no ROM
+(1)

@@ -86,6 +86,9 @@ pub struct:Call = {
 #[derive(Copy)]
 pub struct:Cond = {
     bool:taken;         // one of its branches has been assembled
+    bool:at_once;       // and it was the first
+    bool:had_else;
+    bool:is_error;      // to come to another ELSE or an ELIF after that one
     Loc:loc;
 };
 
@@ -183,6 +186,7 @@ pub struct:Place = {
     int32:outer_scope;  // what the two were before the LOAD
     int32:outer_local;
     int64:unions;       // how many UNIONs were open
+    bool:refused;       // there's no section because its SECTION was wrong
 };
 
 // A UNION in RAM: where it starts, and how far its longest part goes.
@@ -302,6 +306,7 @@ pub struct:Asm = {
     int64:errors;
     int64:warnings;
     int64:most_errors;
+    bool:share_all;             // every label is exported
     bool:warn;
     bool:strict;                // a warning counts as an error
 };
@@ -414,11 +419,19 @@ func:show_line = NIL(Asm->:a, Loc:loc) {
 };
 
 func:show_trace = NIL(Asm->:a, int32:first) {
+    int64:count = 0i64;
     int32:at = first;
+    while (at >= 0i32) decreases at { count = count + 1i64; at = a.traces[at => int64].up; }
+    int64:shown = 0i64;
+    at = first;
     // Each trace was made after the one above it.
     while (at >= 0i32) decreases at {
         Trace:t = a.traces[at => int64];
-        if (t.up >= 0i32 && !t.quiet) {
+        // Of a long way here only the two ends are of use.
+        shown = shown + 1i64;
+        bool:between = count > 12i64 && shown > 5i64 && shown <= count - 5i64;
+        if (between && shown == 6i64) { relay nio_line(@a.err, `  ... &{count - 10i64} more between ...`); }
+        if (t.up >= 0i32 && !t.quiet && !between) {
             string:from = `&{raw text_of(a, a.traces[t.up => int64].file)}:&{t.up_line}`;
             pick (t.kind) {
                 (Kind.Macro) { relay nio_line(@a.err, `  in macro "&{raw text_of(a, t.name)}", used at &{from}`); },
@@ -464,6 +477,18 @@ pub func:refuse_at = NIL(Asm->:a, Loc:loc, string:what) {
 };
 
 pub func:refuse = NIL(Asm->:a, string:what) { pass relay refuse_at(a, a.here, what); };
+
+// `what` needs a section. After a SECTION that was wrong, that has been said.
+pub func:need_section = NIL(Asm->:a, Loc:loc, string:what) {
+    if (a.place.section >= 0i32) { pass NIL; }
+    if (a.place.refused) { fail Refused; }
+    pass relay refuse_at(a, loc, `&{what} has to be in a SECTION, and none has begun`);
+};
+
+pub func:bytes = string(int64:n) never fails {
+    if (n == 1i64) { pass "1 byte"; }
+    pass `&{n} bytes`;
+};
 
 // --- the symbol table -----------------------------------------------------------------------------
 
@@ -540,7 +565,7 @@ pub func:no_frame = Frame() pure never fails {
 };
 
 pub func:no_place = Place() pure never fails {
-    pass Place{ section: -1i32, at: 0i64, load: -1i32, load_at: 0i64, scope: -1i32, local: -1i32, outer_scope: -1i32, outer_local: -1i32, unions: 0i64 };
+    pass Place{ section: -1i32, at: 0i64, load: -1i32, load_at: 0i64, scope: -1i32, local: -1i32, outer_scope: -1i32, outer_local: -1i32, unions: 0i64, refused: false };
 };
 
 pub func:no_loc = Loc() pure never fails {
@@ -572,7 +597,7 @@ pub func:asm_new = Asm() never fails {
         pushed_settings: raw list_init::<Settings>(4i64), folders: raw list_init::<string>(4i64),
         defines: raw list_init::<string>(4i64), before: raw list_init::<string>(4i64),
         out: raw nio_stdout(), err: raw nio_stderr(), errors: 0i64, warnings: 0i64, most_errors: 20i64,
-        warn: true, strict: false
+        share_all: false, warn: true, strict: false
     };
     drop clear_slots(@a, 4096i64);
     pass a;

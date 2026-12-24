@@ -1,0 +1,335 @@
+section "w",wram0\naa: ds 3\nalign 4,3\nbb: ds 1\nalign 8,4\ncc: ds 1  ==>  4fe7b59af6de3b66
+section "w",wram0,align[4]\na: ds 3\nalign 4,2  ==>  refused
+section "w",wram0,align[16,$c010]\naa: ds 3  ==>  4fe7b59af6de3b66
+section "x",wram0,align[3,9]  ==>  refused
+section "x",wram0\nds 3\nalign 3,9\nalign 0\nalign 17  ==>  refused
+section "q",rom0\nds 1,9\nalign 3,-1\nxx: db 1  ==>  85c3c57d7d9d644d
+macro m\nprintln _NARG, "[\\\\1]"\nendm\nmacro n\nm \\\\1\nendm\nn a\\\\,b\ndef q equs "x,y"\nm {q}\nm q  ==>  e8ebd37d5ce4f464
+macro mm\nprintln "[\\1][\\2]", _NARG\nendm\ndef cc equs "x,y"\nmm {cc},2\nmacro nn\nmm \\1\nendm\nnn p\\,q\nmm /* , */ a /* x */ b, #"r\\n"\n mm a;b\nmm a \\ \n  b, c  ==>  refused
+assert 0\nassert warn, 0, "hey"\nassert fail, 0, "ho"\nassert fatal, 0, "hi"\nprintln 3  ==>  refused
+SECTION "sa",ROM0[0]\nassert yy==0, "later"\nassert warn, yy==0, "later2"\nsection "b",rom0\nyy:\nassert fatal, yy==3\nassert yy==5  ==>  refused
+SECTION "sa",ROM0[0]\nfoo\nfoo 5\nfoo: bar\nnop 5\n nop nop\n5\n)  ==>  refused
+rept 3\nprintln "a"\nif 1\nbreak\nendc\nendr\nprintln "z"  ==>  ebe169971a17726b
+macro m\nbreak\nendm\nrept 3\nprintln "a"\nm\nendr  ==>  refused
+charmap "a",1,2\ncharmap "ab",300\nSECTION "sa",ROM0[0]\ndb "a"\ndw "ab"\nnewcharmap zz\ndb "a"\npushc main\ndw "a"\npopc\nsetcharmap main\nnewcharmap yy, main\ndw "ab"  ==>  15d4dcd95fbd1353
+charmap 'a',1  ==>  4fe7b59af6de3b66
+charmap "a"  ==>  refused
+newcharmap zz\nnewcharmap zz\nsetcharmap qq\npopc  ==>  refused
+def xx += 5\ndef yy equ 5\ndef yy += 1\nredef zz equ 5\nredef z2 = 5\nredef z3 equs "a"\nprintln zz,z2,z3  ==>  refused
+SECTION "a",ROM0[0]\n: nop\njr :-\n: : nop  ==>  refused
+SECTION "sa",ROM0[0]\ndb 1, \\\\\n 2 ; hi\ndb 1, \\\\ ; there\n 3  ==>  refused
+SECTION "a",ROM0[0]\ndb 1,,2  ==>  refused
+SECTION "a",ROM0[0]\ndb 1,2,\ndw\ndl\ndb  ==>  081e7c61495582bf
+SECTION "a",ROM0[0]\ndw "ab",3\ndl "c"\ndb ("d")  ==>  f54d1b16ac51def3
+SECTION "a",ROM0[0]\ndb ""\ndb 5  ==>  cf53e304d5ac132a
+SECTION "a",ROM0[0]\ndef .x equ 1  ==>  refused
+def _RS = 5\ndef x rb 2\nprintln x, _RS\ndef y rb -1\nprintln _RS  ==>  refused
+def x equs "a%d", 5\nprintln "{x}"  ==>  refused
+SECTION "a",ROM0[0]\nds 3, "ab"\nds 2,'c'\nds 5,1,2,  ==>  refused
+SECTION "a",ROM0[0]\ndb 1\nds align[4], 7\nds align[2,1],9  ==>  d58d75bf97329850
+SECTION "a",ROM0[0]\nds 3,x\nx:  ==>  901b0aae4ed6f657
+section "q",romx,align[2,1]\nds 1,9\nds align[4]\nxx: db 1\nds align[3,2],7\nyy:db 5\nds align[2,1]\nzz:db 1  ==>  124a458314d1427f
+section "q",rom0\nds 1,9\nds align[4],8\nxx: db 1\nds align[3,2],7\nyy:db 5\nds align[2,1]\nzz:db 1  ==>  d1d6b4dba143badb
+SECTION "sa",ROM0[0]\nnop\nendsection\nnop  ==>  refused
+nop\ndb 1\nxx: nop  ==>  refused
+endsection\nendl\nendu\nnextu\npops\npopo\npopc  ==>  refused
+if 1\nprintln 1\nelse\nprintln 2\nelif 1\nprintln 3\nelse\nprintln 4\nendc  ==>  9a49ba48979b3457
+def aa equ 5\ndef aa equ 6\nredef aa equ 7\nprintln aa\nredef aa = 8\ndef bb = 3\nredef bb equ 9\ndef cc equs "q"\nredef cc equs "z"\ndef cc equs "zq"  ==>  refused
+export xx\ndef xx equ 5\nSECTION "sa",ROM0[0]\nexport def yy equ 6\nzz::\nexport nope  ==>  4fe7b59af6de3b66
+def ss equs "a"\nexport ss\nmacro mm\nendm\nexport mm  ==>  refused
+warn "a"\nfail "b", 5\nfail "c"\nprintln 5  ==>  refused
+fail 5  ==>  refused
+for v,5,0,-2\nprintln v\nendr\nprintln v\nfor v,3,1\nendr\nprintln v\nfor v,1,5,0\nprintln 77\nendr\nprintln v\nrept 0\nprintln 5\nendr\nrept -1\nprintln 9\nendr  ==>  refused
+if 0\nx: if 1\nendc\nprintln 3\nendc  ==>  refused
+macro m\nif 1\nendm\nm\nendc  ==>  refused
+if 0\n/* endc\n*/\ndb "\nendc "\nprintln 5\nendc\nprintln 6  ==>  refused
+if xx\nprintln 1\nelse\nprintln 2\nendc\nSECTION "sa",ROM0[0]\nll:\nif ll\nprintln 3\nendc\nsection "tt",rom0\nmm:\nif mm\nprintln 4\nelse\nprintln 5\nendc  ==>  refused
+SECTION "sa",ROM0[0]\naa: nop :: nop :: db 5 :: bb: nop  ==>  refused
+SECTION "sa",ROM0[0]\naa: nop :: nop :: db 5\n if 1 :: nop :: endc\nmacro mm\nprintln "\\\\1"\nendm\nmm 5 :: nop  ==>  refused
+SECTION "sa",ROM0[0]\nlab nop  ==>  refused
+SECTION "sa",ROM0[0]\nlab:nop\nfoo equ 5\nfoo set 5\nfoo = 5\nimport x\nglobal y  ==>  refused
+SECTION "sa",ROM0[0]\nnop\nload "r",wram0[$c000]\nxx: db 1\nyy: dw xx, yy, @\nendl\nzz: dw zz  ==>  8fc62de172a259b3
+SECTION "a",ROM0[0]\nnop\nload "r",wram0\nx: db 1\nalign 4\ny: db 2\nendl  ==>  ac6b330fb486f013
+SECTION "a",ROM0[0]\nload "r",wram0\nsection "b",rom0\nnop  ==>  4fe7b59af6de3b66
+SECTION "a",ROM0[0]\nload "r",wram0\npushs\npops\nendl  ==>  4fe7b59af6de3b66
+SECTION "sa",ROM0[0]\nload "r",wram0\npushs\nsection "w",wram0\naa: ds 1\npops\nbb: db 3\nendl\ncc:db 4  ==>  175bccf8fe71b0cd
+SECTION "sa",ROM0[0]\nload "r",wram0\nxx:db 1\nload "q",wram0\nyy: db 2\nendl\nendl  ==>  refused
+SECTION "sa",ROM0[0]\nload union "r",wram0\nxx:db 1\nendl\nload union "r",wram0\nyy: db 2,3\nendl\nload fragment "f",wram0\nxx1:db 1\nendl\nload fragment "f",wram0\nyy1: db 2,3  ==>  e1feb255b026c4d1
+SECTION "a",ROM0[0]\n.x nop  ==>  refused
+SECTION "a",ROM0[0]\na1:\n.x nop\n.y: nop\nb1.z: nop\n.w jp .w  ==>  8e848f6827abb1fe
+section "zz",wram0\nload "yy",wramx\nds 1\nendl  ==>  refused
+SECTION "sa",ROM0[0]\nload "zz",romx\nnop\nendl  ==>  refused
+SECTION "sa",ROM0[0]\nlab:\n.a\nload "r",wram0\n.b db 1\nxx: db 1\n.c db 2\nendl\n.d db 3  ==>  refused
+SECTION "sa",ROM0[0]\nlab:\n.a\nload "r",wram0\nxx: db 1\n.c db 2\nsection "q",rom0\n.d db 3  ==>  refused
+macro m\nendm\nmacro m\nendm  ==>  refused
+m: macro\nendm  ==>  refused
+opt p100\nsection "a",rom0[0]\nds 2  ==>  83c0c31195a6b5a1
+section "a",rom0[0]\nopt b.X, g.oOX\ndb %.X..XX..\ndw `..ooOOXX\nopt Q8\ndl 1.5\nopt Q.4\ndl 1.5  ==>  22feed25b7a282d2
+println 1,\nprint 3, \nprint  ==>  refused
+println 1, "a", -1,\nprint 3\nprintln  ==>  c6cf52e77bfda799
+SECTION "sa",ROM0[0]\ndb 1\npushs "bb",rom0[8]\ndb 2\npops\ndb 3\npushs\nnop\npops\ndb 4  ==>  refused
+SECTION "sa",ROM0[0]\nlab:\n.loc\npushs\n.loc2  ==>  refused
+SECTION "sa",ROM0[0]\nlab:\n.loc\nsection "q",rom0\n.loc2  ==>  refused
+SECTION "sa",ROM0[0]\nlab:\npushs "bb",rom0[8]\ndb 2\npops\n.zz\ndb 3  ==>  2923b587b916094f
+def x equ 5\npurge x\nprintln def(x)\npurge nothere  ==>  refused
+charmap "q",5\npushc nope  ==>  refused
+macro m\nwarn "hi"\nendm\nm? 5  ==>  4fe7b59af6de3b66
+def @ equ 1\ndef _NARG equ 5\ndef __SCOPE__ equs "x"\npurge _RS\nredef __RGBDS_MAJOR__ equ 5  ==>  refused
+rsset 5\ndef aa rb\ndef bb rw 2\ndef cc rl\nprintln aa,bb,cc,_RS\nrsreset\nprintln _RS\nredef cc rb  ==>  refused
+section "q", rom0, bank[0]  ==>  refused
+section fragment "xx",rom0\nds 3\nsection fragment "xx",rom0[8]\ndb 1\nsection fragment "xx",rom0,align[2,0]\ndb 9  ==>  refused
+section fragment "xx",rom0,align[2]\nds 3\nsection fragment "xx",rom0,align[2]\ndb 1  ==>  refused
+section fragment "xx",rom0\nds 3\nsection fragment "xx",rom0,align[2]\nyy:\ndb 1\nassert @ == 4  ==>  refused
+section fragment "a",rom0\ndb 1\nsection "b",rom0\ndb 2\nsection fragment "a",rom0\ndb 3  ==>  3166867b4e9c4d73
+section "a",rom0,bank[0]\nsection "b",romx[$4000],bank[2],align[3]\nsection "c",wramx,bank[9]  ==>  refused
+section "a",rom0[$4000]\ndb 1  ==>  refused
+section "a",rom0[$3fff]\nds 2  ==>  refused
+section "q", bank[1], romx  ==>  refused
+section union "xx",rom0\nds 3  ==>  refused
+section union "xx",wram0\naa:ds 3\nsection union "xx",wram0,align[8]\nbb:ds 1\nsection "yy",wram0\ncc: ds 9\nsection union "xx",wram0[$c100]\nds 2  ==>  4fe7b59af6de3b66
+section q, rom0\nsection "r", rom0 [5]\nsection "rr", rom0,\nsection "s", foo\nsection "s", bank  ==>  refused
+macro mm\nshift 2\nprintln _NARG\nshift -1\nprintln "\\1"\nshift -4\nprintln _NARG\nshift 9\nprintln _NARG\nendm\nmm 5,6,7\nshift  ==>  refused
+SECTION "sa",ROM0[0]\ndw xx\ndef xx equ 5\ndw yy\ndef yy = 7\ndef yy = 9\ndw yy  ==>  2bcc5587c4179dc2
+macro mm\nprintln "\\#"\nprintln "\\1|\\2"\nendm\nmm (1,2),[3,4], "a,b", 'c,', d\\,e , \nmm  ==>  refused
+section "a1",rom0\ndb BANK(aa),BANK(bb),BANK(cc),BANK("b1")\naa:\nsection "b1",romx\nbb: db 1\nsection "w1",wramx\ncc: ds 1  ==>  64ee5d2254fac95b
+SECTION "a",ROM0[0]\naa: bb: nop  ==>  refused
+section "w",wram0[$c000]\nunion\naa: ds 3\nnextu\nbb: ds 5\nunion\ncc: ds 9\nnextu\ndd: ds 1\nendu\nnextu\nendu\nee: ds 1  ==>  4fe7b59af6de3b66
+SECTION "a",ROM0[0]\nunion\na: ds 3\nnextu\nb: dw\nendu\ne: db 1  ==>  refused
+SECTION "a",ROM0[0]\nunion\na: db 3\nendu  ==>  refused
+section "w",wram0[$c000]\nunion\naa: ds 3  ==>  refused
+section "w",wram0[$c000]\nunion\naa: ds 3\nendsection\nnextu\nendu  ==>  refused
+section "w",wram0[$c000]\nunion\naa: ds 3\npushs\nsection "x",wram0\nunion\ncc:db\nendu\npops\nnextu\nbb:ds 5\nendu\ndd:db  ==>  4fe7b59af6de3b66
+SECTION "sa",ROM0[0]\nload "w",wram0[$c000]\nunion\naa: ds 3\nendu\nendl  ==>  refused
+DEF x EQU 1 +  ==>  refused
+DEF x EQU (1 + 2  ==>  refused
+DEF x EQU 1 / 0  ==>  refused
+DEF x EQU 5 % 0  ==>  refused
+DEF x EQU 2 ** -1  ==>  refused
+PRINTLN 1 +  ==>  refused
+PRINTLN "abc  ==>  refused
+PRINTLN "a" + 1  ==>  e34678717a030293
+PRINTLN 5 ++ "a"  ==>  refused
+PRINTLN 1.5q40  ==>  refused
+PRINTLN $  ==>  refused
+PRINTLN %2  ==>  refused
+PRINTLN 12_  ==>  refused
+PRINTLN 1__2  ==>  refused
+PRINTLN `01234  ==>  refused
+PRINTLN `000000000  ==>  c80c1c6c0d8150a2
+PRINTLN 'ab'  ==>  refused
+PRINTLN ''  ==>  refused
+PRINTLN "\\q"  ==>  refused
+PRINTLN "{x}"  ==>  refused
+PRINTLN "{d:}"  ==>  refused
+PRINTLN STRLEN(5)  ==>  refused
+PRINTLN STRLEN("a"  ==>  refused
+PRINTLN STRCAT("a", 5)  ==>  refused
+PRINTLN BITWIDTH("ab")  ==>  refused
+PRINTLN STRFMT("%d")  ==>  refused
+PRINTLN STRFMT("%d", 1, 2)  ==>  refused
+PRINTLN STRFMT("%s", 1)  ==>  refused
+PRINTLN STRFMT("%d", "a")  ==>  refused
+PRINTLN HIGH(hl)  ==>  refused
+PRINTLN BANK(nothing)  ==>  refused
+PRINTLN SIZEOF("nothing")  ==>  refused
+PRINTLN DEF(5)  ==>  refused
+PRINTLN nothing  ==>  refused
+PRINTLN @  ==>  refused
+SECTION "a", ROM0\n ds -1  ==>  refused
+SECTION "a", ROM0\n ds 1,  ==>  refused
+SECTION "a", ROM0\n db ,1  ==>  refused
+SECTION "a", ROM0\n jr nothing  ==>  refused
+SECTION "a", ROM0\nx: ds 200\n jr x  ==>  refused
+SECTION "a", ROM0\n jr x\n ds 200\nx:  ==>  refused
+SECTION "a", ROM0\n jr x\n ds 127\nx:  ==>  88c29b3c915e522f
+SECTION "a", ROM0\n jr x\n ds 128\nx:  ==>  refused
+SECTION "a", ROM0\nx: ds 126\n jr x  ==>  3b913873303056a7
+SECTION "a", ROM0\nx: ds 127\n jr x  ==>  refused
+SECTION "a", ROM0\n ldh a, [$44]  ==>  refused
+SECTION "a", ROM0\n ldh a, [x]\nSECTION "v", WRAM0\nx: db  ==>  refused
+SECTION "a", ROM0\n ldh a, [x]\nSECTION "v", HRAM\nx: db  ==>  f5b31407faf4befd
+SECTION "a", ROM0\n rst x\nx:  ==>  refused
+SECTION "a", ROM0[5]\nx: rst x  ==>  refused
+SECTION "a", ROM0\n bit x, a\nDEF x EQU 8  ==>  refused
+SECTION "a", ROM0\n bit x, a\nDEF x EQU 7  ==>  c17295867d0eb193
+SECTION "a", ROM0\n bit 8, a  ==>  refused
+SECTION "a", ROM0\n rst 5  ==>  refused
+SECTION "a", ROM0\nx:\nx:  ==>  refused
+SECTION "a", ROM0\nx:\nDEF x EQU 1  ==>  refused
+SECTION "a", ROM0\nx.y.z:  ==>  refused
+SECTION "a", ROM0\nx.:  ==>  refused
+SECTION "a", ROM0\ndb:  ==>  refused
+SECTION "a", ROM0\nx:\n.y:\n.y:  ==>  refused
+SECTION "a", ROM0\nx: jp y.z\ny: nop\n.z: nop  ==>  545bcb8ac2d686c4
+SECTION "a", ROM0\n ld [$FF01+c], a  ==>  refused
+SECTION "a", ROM0\n ld a, [c+$FF00]  ==>  refused
+SECTION "a", ROM0\n ld [hl+1], a  ==>  refused
+SECTION "a", ROM0\n ld a, HIGH(bc) + 1  ==>  refused
+SECTION "a", ROM0\n ld a, b + 1  ==>  refused
+SECTION "a", ROM0\n ld !a, 1  ==>  refused
+SECTION "a", ROM0\n jp !5  ==>  0c404f2e3cad817e
+SECTION "a", ROM0\n jp !5 + 3  ==>  0d5ef23a73c7c548
+SECTION "a", ROM0\n ld a, !0 + 2  ==>  2ffe2230ac5684f3
+SECTION "a", ROM0\n nop nop  ==>  refused
+SECTION "a", ROM0\n nop,  ==>  refused
+SECTION "a", ROM0\n ld a 5  ==>  refused
+SECTION "a", ROM0\n ds $4001  ==>  refused
+SECTION "a", ROM0\n ds $4000\nSECTION "b", ROM0\n db 1  ==>  refused
+SECTION "a", ROM0[$100]\n ds 5\nSECTION "b", ROM0[$104]\n ds 5  ==>  refused
+SECTION "a", ROM0[$100]\n ds 5\nSECTION "b", ROM0[$105]\n ds 5  ==>  4fe7b59af6de3b66
+SECTION "a", HRAM\n ds 128  ==>  refused
+SECTION "a", HRAM\n ds 127  ==>  4fe7b59af6de3b66
+SECTION "a", OAM\n ds 161  ==>  refused
+SECTION "a", ROMX, BANK[0]  ==>  refused
+SECTION "a", ROMX, BANK[600]  ==>  b4fe578b7339fef4
+SECTION "a", ROMX, BANK[512]\n db 1  ==>  53cb1afb83f621a1
+SECTION "a", SRAM, BANK[255]\nx: ds 1  ==>  4fe7b59af6de3b66
+SECTION "a", VRAM, BANK[2]  ==>  refused
+SECTION "a", ROM0[$8000]  ==>  refused
+SECTION "a", ROM0[$100], ALIGN[8]  ==>  4fe7b59af6de3b66
+SECTION "a", ROM0[$101], ALIGN[8]  ==>  refused
+SECTION "a", WRAM0\n nop  ==>  refused
+SECTION "a", WRAM0\n db 1  ==>  refused
+SECTION "a", WRAM0\n ds 5, 1  ==>  refused
+SECTION "a", BADTYPE  ==>  refused
+SECTION a, ROM0  ==>  refused
+SECTION "a"  ==>  refused
+SECTION "a", WRAM0\nx: db\nSECTION "b", ROM0\nLOAD "a", WRAM0\nENDL  ==>  refused
+SECTION "a", ROM0\n db 1\nLOAD FRAGMENT "r", WRAM0\nx: db 2\nENDL\nLOAD FRAGMENT "r", WRAM0\ny: db 3\nENDL\n dw x, y  ==>  bfead85ffb438fc9
+MACRO m\n PRINTLN "\\2"\nENDM\n m 1  ==>  refused
+MACRO m\n PRINTLN "\\<5>"\nENDM\n m 1  ==>  refused
+MACRO m\n PRINTLN "\\<-2>"\nENDM\n m 1  ==>  refused
+MACRO m\n PRINTLN "\\<_NARG>|\\<-1>"\nENDM\n m 1,2,3  ==>  8de123d863a3ddb0
+MACRO m\n m\nENDM\n m  ==>  refused
+MACRO m\n PRINTLN "x"  ==>  refused
+MACRO 5\nENDM  ==>  refused
+MACRO a.b\nENDM  ==>  refused
+MACRO ld\nENDM  ==>  refused
+REPT 3\n PRINTLN "x"  ==>  refused
+REPT x\nENDR  ==>  refused
+ENDR  ==>  refused
+ENDM  ==>  refused
+ELSE  ==>  refused
+ENDC  ==>  refused
+IF 1\n PRINTLN "x"  ==>  refused
+IF 1\nELSE\n PRINTLN "x"  ==>  refused
+IF 1 PRINTLN "x"\nENDC  ==>  refused
+IF 0\n garbage ( " here\nENDC  ==>  4fe7b59af6de3b66
+FOR 5, 3\nENDR  ==>  refused
+FOR x, 3 PRINTLN 5\nENDR  ==>  refused
+DEF x EQU 5\nFOR x, 3\nENDR  ==>  refused
+FOR x, 1, 2, 3, 4\nENDR  ==>  refused
+BREAK  ==>  refused
+SHIFT  ==>  refused
+\\1  ==>  refused
+PRINTLN \\1  ==>  refused
+PRINTLN \\@  ==>  refused
+PRINTLN __SCOPE__  ==>  refused
+PURGE nothing  ==>  refused
+DEF x EQUS 5  ==>  refused
+DEF x EQU "ab"  ==>  refused
+DEF x EQU "a"  ==>  4fe7b59af6de3b66
+DEF x  ==>  refused
+DEF 5 EQU 5  ==>  refused
+REDEF x EQU 5\nPRINTLN x  ==>  a244b25b35e00a36
+DEF x EQU 1\nDEF x = 2  ==>  refused
+DEF x = 1\nDEF x EQU 2  ==>  refused
+DEF x EQUS "PRINTLN 5"\nx\nx  ==>  60c7cf14faa2725a
+DEF x EQUS "x"\nx  ==>  refused
+CHARMAP "a"  ==>  refused
+CHARMAP "", 1  ==>  refused
+CHARMAP "a", 1, 300, -1\nSECTION "a", ROM0\n dw "a"  ==>  610d4ca8cef466a7
+SETCHARMAP nothing  ==>  refused
+POPC  ==>  refused
+POPS  ==>  refused
+POPO  ==>  refused
+OPT z5  ==>  refused
+OPT Q50  ==>  refused
+OPT b1  ==>  refused
+OPT p300  ==>  refused
+ASSERT 1 == 2  ==>  refused
+ASSERT WARN, 0\nPRINTLN 1  ==>  9a49ba48979b3457
+ASSERT 0 == 0, "x"  ==>  4fe7b59af6de3b66
+STATIC_ASSERT 1  ==>  4fe7b59af6de3b66
+FAIL "x"  ==>  refused
+WARN "x"  ==>  4fe7b59af6de3b66
+INCLUDE "there is no such file"  ==>  refused
+INCBIN "there is no such file"  ==>  refused
+/* a comment\nwith lines */ PRINTLN 5  ==>  a244b25b35e00a36
+/* a comment with no end\n PRINTLN 5  ==>  refused
+PRINTLN 5 /* mid */ + 6  ==>  220e742de537964c
+PRINTLN 5 ; + 6  ==>  a244b25b35e00a36
+PRINTLN 1, \\\n 2  ==>  c58a27b039fb129d
+PRINTLN 1, \\ ; note\n 2  ==>  c58a27b039fb129d
+PRINTLN \\ 5  ==>  refused
+SECTION "a", ROM0\n: jr :-\n jr :+\n: nop  ==>  8586168e3835e87a
+SECTION "a", ROM0\n jr :-  ==>  refused
+SECTION "a", ROM0\n jr :+  ==>  refused
+SECTION "a", ROM0\n: nop\n:: nop  ==>  refused
+SECTION "a", ROM0\n#ld: jp #ld  ==>  0c404f2e3cad817e
+SECTION "a", ROM0\n ld a, 1 :: ld b, 2 :: db 3  ==>  b0c1fb33c6e4b4a4
+SECTION "a", ROM0\n ld a, 1 :: PRINTLN 5  ==>  refused
+SECTION "a", ROM0\n ld a, 1 ::  ==>  refused
+SECTION "a", ROM0\nx: PRINTLN "{.}"  ==>  b981fef5db9e199a
+SECTION "a", ROM0\nx:\n.y PRINTLN "{..}"  ==>  6d218125d14b139b
+PRINTLN 0 || 1 && 0, 1 | 2 & 4, 1 + 2 << 3, !1 == 0  ==>  b8d4c63b05de4d63
+PRINTLN 4294967295, 4294967296  ==>  252f6381c7d81c94
+PRINTLN -$80000000 / -1  ==>  aa6660228bd3a744
+PRINTLN 1 === 1  ==>  refused
+PRINTLN "a" === "a" && 1  ==>  9a49ba48979b3457
+PRINTLN "a" == "a"  ==>  9a49ba48979b3457
+PRINTLN 1 < 2 < 3  ==>  9a49ba48979b3457
+PRINTLN "a" === "a" & 1, 1 & "a" === "a", "a" ++ "b" === "ab" + 1, !"a" === "b"  ==>  8d1fc153575371ab
+PRINTLN 4294967297, 42949672954294967296, 5000000000.5, 70000.5  ==>  0363bed48034fb82
+if 0\n/* \nendc\nprintln 1  ==>  9a49ba48979b3457
+if 0\nprintln """\nendc\nprintln 1  ==>  9a49ba48979b3457
+if 0\n nop \\\nendc\nprintln 1  ==>  9a49ba48979b3457
+macro mm\n/*\nendm\nprintln 1  ==>  9a49ba48979b3457
+SECTION "a", ROM0\n: jr:-\n jr:+\n: nop  ==>  8586168e3835e87a
+SECTION "a",ROM0\nab:\ndw "ab",__SCOPE__\n.c\ndw __SCOPE__\nprintln def(__SCOPE__), "{__SCOPE__}"  ==>  6f39f5ecb4363dfc
+println def(__SCOPE__)  ==>  c80c1c6c0d8150a2
+println __SCOPE__  ==>  refused
+section "a",rom0\npops.zz:  ==>  refused
+section "a",rom0\ncall ld.x  ==>  refused
+section "a",rom0\n#ld.x: jr #ld.x  ==>  0e9c71f3cd0918e1
+SECTION "a",ROM0[$100100]  ==>  refused
+SECTION "a",ROM0[-1]  ==>  refused
+section fragment "xx",rom0\nds 33\nsection fragment "xx",rom0[8]\ndb 1  ==>  refused
+macro mm\nendm\nexport mm  ==>  4fe7b59af6de3b66
+OPT Q8,\nPRINTLN 1.0  ==>  24e1bd8d4d7036d2
+OPT Q8,,\nPRINTLN 1.0  ==>  refused
+SECTION "a",ROM0\nadd sp, 127\nadd sp, 128\nadd sp, -128\nadd sp, -129\nld hl, sp + 200\nld hl, sp - 200  ==>  b7fead7ea932f077
+SECTION "a",ROM0\naa:\n.x\nPRINTLN "{__SCOPE__}"\nbb:\nPRINTLN "{__SCOPE__}"  ==>  6cff613a78ca3510
+CHARMAP "a", 1\nNEWCHARMAP other\nCHARMAP "a", 2\nCHARMAP "b", 3\nPRINTLN "a", CHARVAL("a"), CHARVAL("b")\nSETCHARMAP main\nPRINTLN CHARVAL("a"), INCHARMAP("b")  ==>  3ac7ed5dceb85c72
+PRINTLN STRFMT("%05d|%+05d|%+-5d|% 05d|%#06x", -5, 5, 5, 5, 5)  ==>  9f15f3bb118e1d5a
+DEF x EQUS "a\\tb\\nc\\"\\\\"\nPRINTLN "{#s:x}"  ==>  fe623c4a061df3d3
+PRINTLN STRIN("abc", "x"), STRRIN("abc", "x"), STRFIND("abc", "x"), STRRFIND("abc", "x"), STRIN("abc", "c")  ==>  06261565f74236cb
+CHARMAP "a", 5, 6, 7\nPRINTLN CHARVAL("a", -1), CHARVAL("a", -3), CHARVAL("a", 0), CHARVAL("a", 2), CHARSIZE("a")  ==>  69fe33f06a99ec03
+CHARMAP "a", 5, 6, 7\nPRINTLN CHARVAL("a", -4), CHARVAL("a", 3)  ==>  86d178d5b64e457d
+PRINTLN STRCMP("a", "ab") < 0, STRCMP("ab", "a") > 0, STRCMP("ab", "ab") == 0, CHARCMP("a", "ab"), CHARCMP("ab", "a")  ==>  6832cd5efb9d6245
+SECTION "a",ROM0\ndb 1\nPRINTLN SIZEOF("a")  ==>  refused
+SECTION "a",ROM0\ndb SIZEOF("a")\ndb 2,3  ==>  ba9d9ca7dbe4e821
+SECTION "a",ROM0\ndb 1,2\nENDSECTION\nPRINTLN SIZEOF("a")  ==>  449bc924c4dd1a13
+IF 1\nREPT 1\nENDC\nENDR  ==>  refused
+IF 1\nMACRO m\nELSE\nENDM\nm\nENDC  ==>  refused
+PRINTLN STRBYTE("abc", 3), STRBYTE("abc", -4), STRBYTE("abc", -3), STRBYTE("", 0), STRBYTE("", -1)  ==>  c190701184fa6c6e
+PRINTLN STRCHAR("abc", 3), "|", STRCHAR("abc", -4), "|", STRCHAR("abc", -3), "|", STRCHAR("", 0), "|", STRCHAR("", -1)  ==>  4ee9298b8109b50e
+PRINTLN STRSLICE("abc", -9, 2), "|", STRSLICE("abc", 9), "|", STRSUB("abc", 0), "|", STRSUB("abc", -9, 2), "|", CHARSUB("abc", 0), "|", CHARSUB("abc", 9)  ==>  ebf62f2879f5d93b
+PRINTLN STRSLICE("abc", 2, 1), "|", STRSUB("abc", 2, 9), "|", STRSUB("abc", 9, 1), "|", CHARSUB("abc", -9), "|", STRRPL("aaa", "aa", "b"), "|", STRRPL("abc", "", "x")  ==>  42788091801501ec
+DEF x EQU 1\nEXPORT x,\nPURGE x,\nPRINTLN DEF(x)  ==>  c80c1c6c0d8150a2
+CHARMAP "a", 5,\nPRINTLN "a"  ==>  0cf5eae7f233ca2d
+PUSHO b.X, Q8,\nPRINTLN %.X, 1.0\nPOPO\nPRINTLN %01, 1.0  ==>  faae6859e410002b
+PUSHO ; nothing\nOPT Q4\nPOPO\nPRINTLN 1.0  ==>  1c951dbd75097254
+SECTION "a",ROM0\ndb 1\nds align[4],\nds align[2,1], 9  ==>  ff0cff6d98000f70
+SECTION "a",ROM0\nds align[4, 5, 6]  ==>  refused
+rept 3\nprintln "a"\nif 1\nbreak\nendr\nprintln  "z"  ==>  refused
+rept 3\nprintln "a"\nif 1\nbreak\nelse\nif 0\nendc\nendc\nendr\nprintln  "z"  ==>  ebe169971a17726b
+rept 3\nprintln "a"\nbreak\nendc\nendr\nprintln  "z"  ==>  refused
+rept 3\nprintln "a"\nif 1\nbreak\nendc\nif 1\nendr\nprintln  "z"  ==>  refused
+if 0\nelse\nelse\nendc  ==>  refused
+if 0\nelse\nelif 1\nendc  ==>  refused
+if 0\nif 1\nelse\nelse\nendc\nendc  ==>  refused
+if 1\nelif 1\nelse\nelse\nendc  ==>  refused
+if 0\nif 1\nelif 2\nelse\nendc\nif 0\nelse\nendc\nelse\nprintln 1\nendc  ==>  9a49ba48979b3457
+rept 3\nif 1\nprintln 1\nbreak\nelif 1\nif 0\nelse\nendc\nelse\nendc\nendr\nprintln 2  ==>  7403aace9c09fc5b
+PRINTLN 1 + 3 & 1, 4 - 2 | 1, 1 + 1 ^ 3, 1 + 1 << 2, 6 & 3 << 1  ==>  6edfc24eb24a9fa1

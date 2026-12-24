@@ -97,9 +97,9 @@ func:operator = Token(Asm->:a, Tok:tok, Op:op) never fails {
 };
 
 func:number_token = Token(Asm->:a, int64:v) {
-    if (v > 4294967295i64) { relay warn_at(a, a.here, "this number doesn't fit in 32 bits, and its top bits are lost"); }
     Token:t = raw simple(a, Tok.Number);
-    t.value = raw wrap(v);
+    if (v > 4294967295i64) { relay warn_at(a, a.here, "this number doesn't fit in 32 bits, and counts as 0"); }
+    else { t.value = raw wrap(v); }
     pass t;
 };
 
@@ -121,7 +121,7 @@ func:digits = int64(Asm->:a, int64:base, bool:begun) {
         v = is (v > 0FFFFFFFFFFFFhexi64) : v : v * base + d;    // far too big already
     }
     if (!any_yet) { relay refuse(a, "a number's digits belong here"); }
-    if (gap) { relay refuse(a, "a number can't end in _"); }
+    if (gap) { relay refuse(a, "in a number, a _ goes between two digits"); }
     pass v;
 };
 
@@ -144,9 +144,11 @@ func:pixels = int64(Asm->:a) {
         if (c == UNDERSCORE && n > 0i64) { drop skip(a); continue; }
         int64:d = raw digit_from(c, a.settings.gfx_digits, 4i64, raw digit(c));
         if (d < 0i64 || d > 3i64) { break; }
-        if (n == 8i64) { relay refuse(a, "eight pixels are the most in one number"); }
-        low = low * 2i64 + (d & 1i64);
-        high = high * 2i64 + (d >> 1i64);
+        if (n == 8i64) { relay warn_at(a, a.here, "only the first eight pixels of this fit in a number"); }
+        if (n < 8i64) {
+            low = low * 2i64 + (d & 1i64);
+            high = high * 2i64 + (d >> 1i64);
+        }
         n = n + 1i64;
         drop skip(a);
     }
@@ -155,7 +157,8 @@ func:pixels = int64(Asm->:a) {
 };
 
 // `whole` and what comes after its point, as a fixed-point number.
-func:fixed_point = int64(Asm->:a, int64:whole) {
+func:fixed_point = int64(Asm->:a, int64:whole_part) {
+    int64:whole = whole_part;
     drop skip(a);
     int128:over = 0i128;
     int128:under = 1i128;
@@ -176,8 +179,13 @@ func:fixed_point = int64(Asm->:a, int64:whole) {
     }
     int128:scale = 1i128 << (bits => int128);
     int64:part_value = ((over * scale * 2i128 + under) / (under * 2i128)) =>! int64;
+    if (whole > 4294967295i64) {
+        relay warn_at(a, a.here, "this number doesn't fit in 32 bits, and counts as 0");
+        whole = 0i64;
+    }
     if (whole >= (1i64 << (32i64 - bits))) {
-        relay warn_at(a, a.here, `this number doesn't fit beside &{bits} fraction bits, and its top bits are lost`);
+        relay warn_at(a, a.here, `this number doesn't fit beside &{bits} fraction bits, and counts as 0`);
+        pass 0i64;
     }
     pass raw wrap((whole << bits) +% part_value);
 };
@@ -310,6 +318,27 @@ func:nearby_or_colon = Token(Asm->:a, bool:operand) {
     pass raw simple(a, is (relay also(a, COLON)) : Tok.Join : Tok.Colon);
 };
 
+// Whether nothing's left of the line, without reading what is.
+pub func:at_end = bool(Asm->:a) {
+    relay skip_space(a);
+    int64:c = relay peek(a);
+    pass raw ends_line(c) || c == SEMICOLON;
+};
+
+// Takes a comma that goes on to something else. One at the end of the line doesn't.
+pub func:comma_and_more = bool(Asm->:a) { pass relay took(a, Tok.Comma) && !(relay at_end(a)); };
+
+// `ld.x` is a mistake for something, and no name.
+pub func:no_word_before_dot = NIL(Asm->:a, Span:name, Loc:loc) {
+    int64:n = 0i64;
+    while (n < name.len && a.pool[name.at + n] != 46u8) decreases name.len - n { n = n + 1i64; }
+    Span:first = Span{ at: name.at, len: n };
+    if (n < name.len && raw word_of(a, first) != Word.Nothing) {
+        relay refuse_at(a, loc, `"&{raw text_of(a, name)}" begins with "&{raw text_of(a, first)}", which is a reserved word`);
+    }
+    pass NIL;
+};
+
 // `operand` is true where a value is wanted. With `as_is`, a name is just a name, even
 // if it's a string constant's; without, that one's text is read in its place.
 func:lex = Token(Asm->:a, bool:operand, bool:as_is) {
@@ -323,7 +352,13 @@ func:lex = Token(Asm->:a, bool:operand, bool:as_is) {
             if (c == DOT) { pass t; }
             t.word = raw word_of(a, t.text);
             if (t.word != Word.Nothing) { t.tok = Tok.Keyword; pass t; }
+            relay no_word_before_dot(a, t.text, t.loc);
             if (as_is) { pass t; }
+            if (raw reads(a, t.text, "__SCOPE__")) {
+                if (a.place.section < 0i32) { relay refuse(a, "__SCOPE__ has no value here: no SECTION has begun"); }
+                relay paste(a, raw scope_dots(a));
+                continue;
+            }
             int32:known = raw find(a, t.text);
             if (known < 0i32) { pass t; }
             Symbol:s = a.symbols[known => int64];
