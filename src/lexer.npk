@@ -1,0 +1,453 @@
+// Tokens. They're read one at a time, when the parser asks, because what a character
+// means depends on where it is: `%` and `&` begin a number where a value is wanted, and
+// are operators after one.
+
+mod:lexer;
+
+use "./arith.npk".*;
+use "./chars.npk".*;
+use "./reader.npk".*;
+use "./state.npk".*;
+use "./words.npk".*;
+
+// --- the reserved words -------------------------------------------------------------------
+
+fixed int64:KEYWORD_SLOTS = 1024i64;
+
+pub func:fill_keywords = NIL(Asm->:a) never fails {
+    for (int64:i in 0i64...KEYWORD_SLOTS) { drop list_push(@a.keywords, 0i64); }
+    for (int64:i in 1i64...WORDS.len) {
+        Span:s = raw keep(a, WORDS[i]);
+        int64:at = raw slot_of(raw hash_word(a, s), KEYWORD_SLOTS);
+        while (a.keywords[at] != 0i64) unbounded { at = (at + 1i64) % KEYWORD_SLOTS; }     // it's five times too big
+        a.keywords[at] = i;
+    }
+    pass NIL;
+};
+
+func:hash_word = uint64(Asm->:a, Span:s) never fails {
+    uint64:h = 2166136261u64;
+    for (int64:i in 0i64...s.len) {
+        h = (h ^ (raw upper(a.pool[s.at + i] => int64) =>! uint64)) *% 1099511628211u64;
+    }
+    pass h;
+};
+
+pub func:word_of = Word(Asm->:a, Span:s) never fails {
+    if (s.len > 13i64) { pass Word.Nothing; }           // STATIC_ASSERT is the longest
+    int64:at = raw slot_of(raw hash_word(a, s), KEYWORD_SLOTS);
+    while (a.keywords[at] != 0i64) unbounded {          // as above
+        if (raw spells(a, s, WORDS[a.keywords[at]])) { pass (a.keywords[at] =>! int32) =>! Word; }
+        at = (at + 1i64) % KEYWORD_SLOTS;
+    }
+    pass Word.Nothing;
+};
+
+// --- names -----------------------------------------------------------------------------------
+
+// A name, with the dots in it.
+pub func:read_name = Span(Asm->:a) {
+    int64:from = raw begin_text(a);
+    int64:c = relay peek(a);
+    while (raw in_name(c) || c == DOT) unbounded {      // to the end of the line at most
+        drop add_char(a, c);
+        drop skip(a);
+        c = relay peek(a);
+    }
+    pass raw end_text(a, from);
+};
+
+pub func:skip_space = NIL(Asm->:a) {
+    while (true) unbounded {                            // to the end of the file at most
+        relay mark_here(a);
+        int64:c = relay peek(a);
+        if (raw is_blank(c)) { drop skip(a); }
+        else if (c == BACKSLASH) {
+            drop skip(a);
+            if (!(relay continues(a))) { relay refuse(a, "a \\ here has to be the last thing on its line"); }
+        }
+        else if (c == SLASH && raw precedes(a, STAR)) {
+            drop skip(a);
+            relay skip_block_comment(a);
+        }
+        else { pass NIL; }
+    }
+    pass NIL;
+};
+
+func:mark_here = NIL(Asm->:a) {
+    discard(relay peek(a));             // so that a finished paste isn't where we are
+    drop mark(a);
+    pass NIL;
+};
+
+// Whether the character after the next one is `c`, in the same piece of text.
+pub func:precedes = bool(Asm->:a, int64:c) never fails {
+    pass a.top.pos + 1i64 < a.top.end_at && (a.pool[a.top.pos + 1i64] => int64) == c;
+};
+
+// --- numbers -------------------------------------------------------------------------------------
+
+func:simple = Token(Asm->:a, Tok:tok) never fails {
+    pass Token{ tok: tok, word: Word.Nothing, value: 0i64, op: Op.Number, text: raw nothing(), loc: a.here };
+};
+
+func:operator = Token(Asm->:a, Tok:tok, Op:op) never fails {
+    pass Token{ tok: tok, word: Word.Nothing, value: 0i64, op: op, text: raw nothing(), loc: a.here };
+};
+
+func:number_token = Token(Asm->:a, int64:v) {
+    if (v > 4294967295i64) { relay warn_at(a, a.here, "this number doesn't fit in 32 bits, and its top bits are lost"); }
+    Token:t = raw simple(a, Tok.Number);
+    t.value = raw wrap(v);
+    pass t;
+};
+
+// The digits of a whole number, with a `_` between any two of them. `base` is 2, 8, 10
+// or 16. `begun` is true when a prefix came before.
+func:digits = int64(Asm->:a, int64:base, bool:begun) {
+    int64:v = 0i64;
+    bool:any_yet = false;
+    bool:gap = false;
+    while (true) unbounded {                    // to the end of the line at most
+        int64:c = relay peek(a);
+        if (c == UNDERSCORE && !gap && (any_yet || begun)) { gap = true; drop skip(a); continue; }
+        int64:d = raw digit(c);
+        if (base == 2i64) { d = raw digit_from(c, a.settings.binary_digits, 2i64, d); }
+        if (d < 0i64 || d >= base) { break; }
+        gap = false;
+        any_yet = true;
+        drop skip(a);
+        v = is (v > 0FFFFFFFFFFFFhexi64) : v : v * base + d;    // far too big already
+    }
+    if (!any_yet) { relay refuse(a, "a number's digits belong here"); }
+    if (gap) { relay refuse(a, "a number can't end in _"); }
+    pass v;
+};
+
+// A digit that OPT has given another character. `set` holds the characters, a byte each,
+// the one for the highest digit last.
+func:digit_from = int64(int64:c, int64:set, int64:base, int64:otherwise) pure never fails {
+    for (int64:i in 0i64...4i64) {
+        if (i < base && ((set >> ((i & 3i64) * 8i64)) & 0FFhexi64) == c) { pass base - 1i64 - i; }
+    }
+    pass otherwise;
+};
+
+// Up to eight pixels of two bits each, as the two bytes of a tile's row.
+func:pixels = int64(Asm->:a) {
+    int64:low = 0i64;
+    int64:high = 0i64;
+    int64:n = 0i64;
+    while (true) unbounded {                    // to the end of the line at most
+        int64:c = relay peek(a);
+        if (c == UNDERSCORE && n > 0i64) { drop skip(a); continue; }
+        int64:d = raw digit_from(c, a.settings.gfx_digits, 4i64, raw digit(c));
+        if (d < 0i64 || d > 3i64) { break; }
+        if (n == 8i64) { relay refuse(a, "eight pixels are the most in one number"); }
+        low = low * 2i64 + (d & 1i64);
+        high = high * 2i64 + (d >> 1i64);
+        n = n + 1i64;
+        drop skip(a);
+    }
+    if (n == 0i64) { relay refuse(a, "the pixels 0 to 3 belong after a `"); }
+    pass high * 256i64 + low;
+};
+
+// `whole` and what comes after its point, as a fixed-point number.
+func:fixed_point = int64(Asm->:a, int64:whole) {
+    drop skip(a);
+    int128:over = 0i128;
+    int128:under = 1i128;
+    int64:c = relay peek(a);
+    while (raw is_digit(c) || c == UNDERSCORE) unbounded {      // to the end of the line at most
+        if (c != UNDERSCORE && under < 1000000000000000000i128) {
+            over = over * 10i128 + ((c - ZERO) => int128);
+            under = under * 10i128;
+        }
+        drop skip(a);
+        c = relay peek(a);
+    }
+    int64:bits = a.settings.precision;
+    if (c == 113i64) {                          // q
+        drop skip(a);
+        bits = relay digits(a, 10i64, false);
+        if (bits < 1i64 || bits > 31i64) { relay refuse(a, "a fixed-point number has 1 to 31 fraction bits"); }
+    }
+    int128:scale = 1i128 << (bits => int128);
+    int64:part_value = ((over * scale * 2i128 + under) / (under * 2i128)) =>! int64;
+    if (whole >= (1i64 << (32i64 - bits))) {
+        relay warn_at(a, a.here, `this number doesn't fit beside &{bits} fraction bits, and its top bits are lost`);
+    }
+    pass raw wrap((whole << bits) +% part_value);
+};
+
+func:decimal = Token(Asm->:a) {
+    if (relay peek(a) == ZERO) {
+        // Perhaps the prefix of another base.
+        if (raw precedes(a, 120i64) || raw precedes(a, 88i64)) { drop skip(a); drop skip(a); pass relay number_token(a, relay digits(a, 16i64, true)); }
+        if (raw precedes(a, 98i64) || raw precedes(a, 66i64)) { drop skip(a); drop skip(a); pass relay number_token(a, relay digits(a, 2i64, true)); }
+        if (raw precedes(a, 111i64) || raw precedes(a, 79i64)) { drop skip(a); drop skip(a); pass relay number_token(a, relay digits(a, 8i64, true)); }
+    }
+    int64:whole = relay digits(a, 10i64, false);
+    if (relay peek(a) == DOT) {
+        Token:t = raw simple(a, Tok.Number);
+        t.value = relay fixed_point(a, whole);
+        pass t;
+    }
+    pass relay number_token(a, whole);
+};
+
+// --- strings -----------------------------------------------------------------------------------------
+
+// After a `\` that has been taken: the character it makes. `mark` is what the string
+// is written between.
+func:escape = int64(Asm->:a, int64:c) {
+    pick (c) {
+        (BACKSLASH, QUOTE, APOSTROPHE, OPEN_BRACE, CLOSE_BRACE) { pass c; },
+        (110i64) { pass NEWLINE; },
+        (114i64) { pass RETURN; },
+        (116i64) { pass TAB; },
+        (ZERO)   { pass 0i64; },
+        (*)      { pass NONE; }
+    }
+};
+
+// The inside of a string or a 'character', up to and with the mark that ends it.
+// `raw_text` is for one written with a `#` in front, where nothing is special.
+func:quoted = Span(Asm->:a, int64:quote, bool:triple, bool:raw_text) {
+    bool:was = a.expanding;
+    a.expanding = false;
+    int64:from = raw begin_text(a);
+    while (true) unbounded {                    // to the end of the file at most
+        int64:c = relay peek(a);
+        if (c == NONE || (raw ends_line(c) && !triple)) { relay refuse(a, "this has no closing quote"); }
+        if (c == quote) {
+            drop skip(a);
+            if (!triple) { break; }
+            if (relay peek(a) == quote) {
+                drop skip(a);
+                if (relay peek(a) == quote) { drop skip(a); break; }
+                drop add_char(a, quote);
+            }
+            drop add_char(a, quote);
+            continue;
+        }
+        if (c == BACKSLASH && !raw_text) {
+            Span?:arg = relay take_arg(a);
+            if (arg != NIL) { drop add_span(a, arg ?? raw nothing()); continue; }
+            drop skip(a);
+            int64:next = relay peek(a);
+            int64:made = relay escape(a, next);
+            if (made != NONE) { drop skip(a); drop add_char(a, made); }
+            else if (!(relay continues(a))) { relay refuse(a, `there is no \\&{raw letter(next)} in a string`); }
+            continue;
+        }
+        drop skip(a);
+        if (c == OPEN_BRACE && !raw_text) {
+            Span:s = relay interpolation(a);
+            drop add_span(a, s);
+        } else if (c != RETURN) { drop add_char(a, c); }
+    }
+    a.expanding = was;
+    pass raw end_text(a, from);
+};
+
+pub func:letter = string(int64:c) never fails {
+    if (c < SPACE || c > TILDE) { pass ""; }
+    uint8[1]:it = [c =>! uint8];
+    uint8[]:view = it[0i64...1i64];
+    pass string_concat(string_from_bytes(view.ptr, view.len), "");
+};
+
+func:string_token = Token(Asm->:a, bool:raw_text) {
+    Token:t = raw simple(a, Tok.Text);
+    a.expanding = false;                        // the string's first character isn't to be expanded
+    drop skip(a);
+    bool:two = relay peek(a) == QUOTE;
+    if (two) { drop skip(a); }
+    bool:triple = two && relay peek(a) == QUOTE;
+    if (triple) { drop skip(a); }
+    a.expanding = true;
+    if (two && !triple) { pass t; }             // ""
+    t.text = relay quoted(a, QUOTE, triple, raw_text);
+    pass t;
+};
+
+// --- everything ----------------------------------------------------------------------------------------
+
+// True, with it taken, if the next character is `c`.
+func:also = bool(Asm->:a, int64:c) {
+    if (relay peek(a) != c) { pass false; }
+    drop skip(a);
+    pass true;
+};
+
+// The operator that begins with `c`, which has been taken: alone, doubled as `twice`,
+// or with an `=` after it to change a variable.
+func:either = Token(Asm->:a, int64:c, Op:once, Op:twice) {
+    if (twice != Op.Number && relay also(a, c)) { pass raw operator(a, Tok.Operator, twice); }
+    if (relay also(a, EQUALS)) { pass raw operator(a, Tok.Compound, once); }
+    pass raw operator(a, Tok.Operator, once);
+};
+
+func:angle = Token(Asm->:a, int64:c) {
+    if (relay also(a, EQUALS)) { pass raw operator(a, Tok.Operator, is (c == LESS) : Op.LessEqual : Op.GreaterEqual); }
+    if (!(relay also(a, c))) { pass raw operator(a, Tok.Operator, is (c == LESS) : Op.Less : Op.Greater); }
+    if (c == GREATER && relay also(a, c)) { pass raw operator(a, Tok.Operator, Op.ShiftRightZero); }
+    Op:op = is (c == LESS) : Op.ShiftLeft : Op.ShiftRight;
+    pass raw operator(a, is (relay also(a, EQUALS)) : Tok.Compound : Tok.Operator, op);
+};
+
+// `:+`, `:--` and so on, after the colon.
+func:nearby_or_colon = Token(Asm->:a, bool:operand) {
+    int64:c = relay peek(a);
+    if (operand && (c == PLUS || c == MINUS)) {
+        Token:t = raw simple(a, Tok.Nearby);
+        while (relay also(a, c)) unbounded { t.value = t.value + (is (c == PLUS) : 1i64 : -1i64); }
+        pass t;
+    }
+    pass raw simple(a, is (relay also(a, COLON)) : Tok.Join : Tok.Colon);
+};
+
+// `operand` is true where a value is wanted. With `as_is`, a name is just a name, even
+// if it's a string constant's; without, that one's text is read in its place.
+func:lex = Token(Asm->:a, bool:operand, bool:as_is) {
+    while (true) unbounded {                            // `paste` counts
+        relay skip_space(a);
+        int64:c = relay peek(a);
+        if (raw ends_line(c) || c == SEMICOLON) { pass raw simple(a, Tok.End); }
+        if (raw starts_name(c) || c == DOT) {
+            Token:t = raw simple(a, Tok.Name);
+            t.text = relay read_name(a);
+            if (c == DOT) { pass t; }
+            t.word = raw word_of(a, t.text);
+            if (t.word != Word.Nothing) { t.tok = Tok.Keyword; pass t; }
+            if (as_is) { pass t; }
+            int32:known = raw find(a, t.text);
+            if (known < 0i32) { pass t; }
+            Symbol:s = a.symbols[known => int64];
+            if (s.what != What.Text) { pass t; }
+            relay paste(a, s.text);
+            continue;
+        }
+        if (raw is_digit(c)) { pass relay decimal(a); }
+        if (c == QUOTE) { pass relay string_token(a, false); }
+        drop skip(a);
+        pick (c) {
+            (DOLLAR)       { pass relay number_token(a, relay digits(a, 16i64, true)); },
+            (BACKTICK)     { pass relay number_token(a, relay pixels(a)); },
+            (APOSTROPHE)   {
+                Token:t = raw simple(a, Tok.Letter);
+                t.text = relay quoted(a, APOSTROPHE, false, false);
+                pass t;
+            },
+            (HASH)         {
+                if (relay peek(a) == QUOTE) { pass relay string_token(a, true); }
+                Token:t = raw simple(a, Tok.Name);
+                t.text = relay read_name(a);
+                if (t.text.len == 0i64) { relay refuse(a, "a name or a string belongs after a #"); }
+                pass t;
+            },
+            (PERCENT)      {
+                if (operand) { pass relay number_token(a, relay digits(a, 2i64, true)); }
+                pass relay either(a, c, Op.Modulo, Op.Number);
+            },
+            (AMPERSAND)    {
+                if (operand) { pass relay number_token(a, relay digits(a, 8i64, true)); }
+                pass relay either(a, c, Op.And, Op.Both);
+            },
+            (BAR)          { pass relay either(a, c, Op.Or, Op.Either); },
+            (CARET)        { pass relay either(a, c, Op.Xor, Op.Number); },
+            (STAR)         { pass relay either(a, c, Op.Times, Op.Power); },
+            (SLASH)        { pass relay either(a, c, Op.Divide, Op.Number); },
+            (MINUS)        { pass relay either(a, c, Op.Minus, Op.Number); },
+            (PLUS)         {
+                if (relay also(a, PLUS)) { pass raw simple(a, Tok.Glue); }
+                pass relay either(a, c, Op.Plus, Op.Number);
+            },
+            (LESS, GREATER) { pass relay angle(a, c); },
+            (EQUALS)       {
+                if (!(relay also(a, EQUALS))) { pass raw simple(a, Tok.Becomes); }
+                if (relay also(a, EQUALS)) { pass raw simple(a, Tok.Same); }
+                pass raw operator(a, Tok.Operator, Op.Equal);
+            },
+            (BANG)         {
+                if (operand || !(relay also(a, EQUALS))) { pass raw simple(a, Tok.Bang); }
+                if (relay also(a, EQUALS)) { pass raw simple(a, Tok.NotSame); }
+                pass raw operator(a, Tok.Operator, Op.NotEqual);
+            },
+            (TILDE)        { pass raw simple(a, Tok.Tilde); },
+            (AT)           { pass raw simple(a, Tok.At); },
+            (COMMA)        { pass raw simple(a, Tok.Comma); },
+            (COLON)        { pass relay nearby_or_colon(a, operand); },
+            (OPEN)         { pass raw simple(a, Tok.Open); },
+            (CLOSE)        { pass raw simple(a, Tok.Close); },
+            (OPEN_SQUARE)  { pass raw simple(a, Tok.OpenSquare); },
+            (CLOSE_SQUARE) { pass raw simple(a, Tok.CloseSquare); },
+            (BACKSLASH)    { relay refuse(a, "a \\ here has to be the last thing on its line"); },
+            (*)            { relay refuse(a, `the character "&{raw letter(c)}" means nothing here`); }
+        }
+    }
+    pass raw simple(a, Tok.End);
+};
+
+// The next token, still to be taken. The first call for one decides how it's read.
+pub func:look = Token(Asm->:a, bool:operand) {
+    if (!a.peeked) {
+        a.token = relay lex(a, operand, false);
+        a.peeked = true;
+    }
+    pass a.token;
+};
+
+pub func:take = Token(Asm->:a, bool:operand) {
+    Token:t = relay look(a, operand);
+    a.peeked = false;
+    pass t;
+};
+
+// Takes the next token if it's a `tok`, after a value.
+pub func:took = bool(Asm->:a, Tok:tok) {
+    Token:t = relay look(a, false);
+    if (t.tok != tok) { pass false; }
+    a.peeked = false;
+    pass true;
+};
+
+// A name that isn't replaced by what it stands for, as after DEF.
+pub func:take_name = Token(Asm->:a) {
+    pass relay lex(a, false, true);
+};
+
+// --- telling what was found instead ----------------------------------------------------------------------
+
+pub func:shown = string(Asm->:a, Token:t) never fails {
+    pick (t.tok) {
+        (Tok.End)      { pass "the end of the line"; },
+        (Tok.Name, Tok.Keyword) { pass "\"" + raw text_of(a, t.text) + "\""; },
+        (Tok.Number)   { pass "a number"; },
+        (Tok.Text)     { pass "a string"; },
+        (Tok.Letter)   { pass "a character"; },
+        (Tok.Nearby)   { pass "a nearby label"; },
+        (Tok.Comma)    { pass "a comma"; },
+        (Tok.Colon)    { pass "a :"; },
+        (Tok.Join)     { pass "a ::"; },
+        (Tok.Open)     { pass "a ("; },
+        (Tok.Close)    { pass "a )"; },
+        (Tok.OpenSquare)  { pass "a ["; },
+        (Tok.CloseSquare) { pass "a ]"; },
+        (Tok.Becomes)  { pass "an ="; },
+        (Tok.Bang)     { pass "a !"; },
+        (Tok.Tilde)    { pass "a ~"; },
+        (Tok.At)       { pass "an @"; },
+        (Tok.Compound, Tok.Operator, Tok.Glue, Tok.Same, Tok.NotSame) { pass "an operator"; }
+    }
+};
+
+pub func:expect = NIL(Asm->:a, Tok:tok, string:what) {
+    Token:t = relay look(a, false);
+    if (t.tok != tok) { relay refuse_at(a, t.loc, `&{what} belongs here, not &{raw shown(a, t)}`); }
+    a.peeked = false;
+    pass NIL;
+};

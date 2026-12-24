@@ -1,0 +1,166 @@
+// nitsm83: assembles Game Boy source files into a ROM.
+//
+//   nitsm83 game.asm -o game.gb
+//
+// Exits with 0 when the ROM is made, 1 when something is wrong with the source, 2 when
+// the command is, and 3 when a file can't be written.
+
+mod:nitsm83;
+
+use "../.nitpick/lib/nio.npk".*;
+use "../src/files.npk".*;
+use "../src/header.npk".*;
+use "../src/layout.npk".*;
+use "../src/lexer.npk".{fill_keywords};
+use "../src/link.npk".*;
+use "../src/options.npk".*;
+use "../src/report.npk".*;
+use "../src/source.npk".*;
+use "../src/state.npk".*;
+
+error:CannotPrint;
+
+func:usage = NIL(NioW->:out) {
+    pass relay nio_put(out, """usage: nitsm83 FILE.asm... -o GAME.gb [options]
+
+Where things are, and what to write:
+  -o FILE              the ROM
+  -I FOLDER            look here too for the files that INCLUDE and INCBIN name
+  -P FILE              include this file before each source file
+  -D NAME[=TEXT]       define NAME, as TEXT or as 1
+  --sym FILE           the symbols and their addresses, for a debugger
+  --map FILE           what is in each bank, and what is free
+
+The cartridge:
+  --title TEXT         the title in the header, 16 characters at most
+  --cartridge KIND     a number, or a name such as MBC1+RAM+BATTERY
+  --ram N              the header's number for the size of the cartridge's RAM
+  --color              runs on the Game Boy and on the Color
+  --color-only         runs on the Color only
+  --super              uses the Super Game Boy
+  --game-id TEXT       four characters
+  --maker TEXT         two characters
+  --old-maker N        51 when there is a --maker
+  --not-japanese       it is sold outside of Japan
+  --version N          the version of the game
+  --raw                leave the header, the checksums and the size as they are
+
+The memory:
+  --pad N              the byte where there is nothing: 0 unless this says otherwise
+  --tiny               a ROM of 32 KiB with no banks: ROM0 goes to $7FFF
+  --flat-wram          WRAM0 goes to $DFFF
+  --dmg                --flat-wram, and VRAM has one bank
+
+Messages:
+  --no-warnings        only say what is wrong
+  --strict             a warning is an error
+  --max-errors N       stop after N errors, 20 unless this says otherwise
+
+--precision N, --binary-digits XX and --gfx-digits XXXX set what OPT Q, b and g set.
+nitsm83 does not write the logo in the header: the README says why, and what it means.
+""");
+};
+
+func:write_text_file = NIL(Asm->:a, string:path, bool:symbols) {
+    NioW:out = relay nio_create(relay to_cstring(path), NioEnding.Lf);
+    if (symbols) { relay write_symbols(a, @out); } else { relay write_map(a, @out); }
+    pass relay nio_end(@out);
+};
+
+func:write_rom = NIL(string:path, List<uint8>->:rom) {
+    uint8[]:all = (<-rom)[0i64...rom.count];
+    pass relay write_file(relay to_cstring(path), string_from_bytes(all.ptr, all.len));
+};
+
+// Everything from the source to the bytes. Fails when something was wrong, once it has
+// been reported.
+func:make = List<uint8>(Asm->:a, Options->:o) {
+    for (int64:i in 0i64...o.sources.count) {
+        Found:f = relay find_file(a, raw keep(a, o.sources[i]), raw no_loc());
+        relay assemble(a, f.path, f.content);
+    }
+    if (a.errors == 0i64) { relay join_files(a); }
+    if (a.errors == 0i64) { relay lay_out(a); }
+    if (a.errors == 0i64) { relay fill_all(a); }
+    if (a.errors > 0i64) { fail GaveUp; }
+    List<uint8>:rom = raw build_rom(a, a.first_settings.pad);
+    if (!o.leave) {
+        relay look_at_header(a);
+        drop pad_rom(@rom, a.first_settings.pad);
+        drop write_header(@rom, @o.header);
+        drop write_sums(@rom);
+    }
+    pass rom;
+};
+
+// Everything after the command line has been read. The number to exit with.
+func:run = int32(Asm->:a, Options->:o) {
+    drop fill_keywords(a);
+    Result<List<uint8>>:made = make(a, o);
+    if (made.is_error) {
+        string:many = is (a.errors == 1i64) : "1 error" : `&{a.errors} errors`;
+        relay nio_line(@a.err, `&{many}, so there's no ROM`);
+        pass 1i32;
+    }
+    List<uint8>:rom = move(made.value);
+    string:bad = "";
+    if (o.rom.len > 0i64) {
+        Result<NIL>:r = write_rom(o.rom, @rom);
+        if (r.is_error) { bad = o.rom + ""; }
+    }
+    if (o.symbols.len > 0i64) {
+        Result<NIL>:r = write_text_file(a, o.symbols, true);
+        if (r.is_error) { bad = o.symbols + ""; }
+    }
+    if (o.map.len > 0i64) {
+        Result<NIL>:r = write_text_file(a, o.map, false);
+        if (r.is_error) { bad = o.map + ""; }
+    }
+    if (bad.len == 0i64) { pass 0i32; }
+    relay nio_line(@a.err, `nitsm83: "&{bad}" can't be written`);
+    pass 3i32;
+};
+
+func:main = int32(cstring[]:argv) {
+    Asm:a = raw asm_new();
+    Options:o = raw no_options();
+    int32:code = 2i32;
+    string:wrong = options_in(argv, @a, @o) ?! CannotPrint;
+    if (o.help || argv.len < 2i64) {
+        usage(@a.out) ?! CannotPrint;
+        if (o.help) { code = 0i32; }
+    }
+    else if (wrong.len > 0i64) {
+        nio_line(@a.err, `nitsm83: &{wrong} (nitsm83 --help lists the options)`) ?! CannotPrint;
+    }
+    else { code = run(@a, @o) ?! CannotPrint; }
+    nio_end(@a.out) ?! CannotPrint;
+    nio_end(@a.err) ?! CannotPrint;
+    exit code;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (CannotPrint)        { exit 10i32; },
+        // Every line's are dealt with where the line is.
+        (state.GaveUp, state.Refused) { exit 1i32; },
+        (IntOverflow)        { exit 20i32; },
+        (OutOfBounds)        { exit 21i32; },
+        (ShiftRange)         { exit 22i32; },
+        (DivByZero)          { exit 23i32; },
+        (DivOverflow)        { exit 24i32; },
+        (RequiresViolated)   { exit 25i32; },
+        (EnsuresViolated)    { exit 26i32; },
+        (DecreasesViolated)  { exit 27i32; },
+        (HeapOom)            { exit 28i32; },
+        (HeapBadRequest)     { exit 29i32; },
+        (WildLeak)           { exit 30i32; },
+        (Unreachable)        { exit 31i32; },
+        (StackExhausted)     { exit 32i32; },
+        (MachineFault)       { exit 33i32; },
+        (LimitViolated)      { exit 34i32; },
+        (CastRange)          { exit 35i32; },
+        (*)                  { exit 99i32; }
+    }
+    exit 99i32;
+};

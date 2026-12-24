@@ -1,0 +1,89 @@
+// Values that are known, and expressions that have to wait for one that isn't.
+//
+// A label's address is known while assembling only if its section says where it
+// goes. Otherwise the whole expression is kept as a tree of `Node`s, and worked out
+// once the sections have been placed. The distance between two labels in the same
+// section is known in any case.
+
+mod:values;
+
+use "./arith.npk".*;
+use "./state.npk".*;
+
+pub func:number = Num(int64:v) never fails { pass Num{ known: true, value: raw wrap(v), node: -1i32 }; };
+
+func:add_node = int32(Asm->:a, Op:op, int32:x, int32:y, int64:value) never fails {
+    int32:index = a.nodes.count =>! int32;
+    drop list_push(@a.nodes, Node{ op: op, a: x, b: y, value: value });
+    pass index;
+};
+
+pub func:node_of = int32(Asm->:a, Num:n) never fails {
+    if (!n.known) { pass n.node; }
+    pass raw add_node(a, Op.Number, -1i32, -1i32, n.value);
+};
+
+pub func:waiting = Num(Asm->:a, Op:op, int32:about, int64:value) never fails {
+    pass Num{ known: false, value: 0i64, node: raw add_node(a, op, about, -1i32, value) };
+};
+
+// An address: `offset` bytes into a section.
+pub func:address = Num(Asm->:a, int32:section, int64:offset) never fails {
+    int64:org = a.sections[section => int64].org;
+    if (org >= 0i64) { pass raw number(org + offset); }
+    pass raw waiting(a, Op.Here, section, offset);
+};
+
+// What a symbol is worth in an expression. One that isn't a number has been refused.
+pub func:symbol_value = Num(Asm->:a, int32:index) never fails {
+    Symbol:s = a.symbols[index => int64];
+    pick (s.what) {
+        (What.Constant, What.Variable) { pass raw number(s.value); },
+        (What.Label) { pass raw address(a, s.section, s.value); },
+        (What.Unknown, What.Text, What.Macro) { pass raw waiting(a, Op.Symbol, index, 0i64); }
+    }
+};
+
+pub func:one = Num(Asm->:a, Op:op, Num:x) never fails {
+    if (x.known) { pass raw number(raw apply_one(op, x.value)); }
+    if (op == Op.Low) {
+        int64?:low = raw settled_low(a, x, 8i64);
+        if (low != NIL) { pass raw number(low ?? 0i64); }
+    }
+    pass Num{ known: false, value: 0i64, node: raw add_node(a, op, x.node, -1i32, 0i64) };
+};
+
+// The low `bits` bits of an address in an aligned section, when the alignment
+// settles them.
+func:settled_low = int64?(Asm->:a, Num:x, int64:bits) never fails {
+    Node:n = a.nodes[x.node => int64];
+    if (n.op != Op.Here) { pass NIL; }
+    int64:align = a.sections[n.a => int64].align;
+    if (align < bits) { pass NIL; }
+    pass (a.sections[n.a => int64].align_to + n.value) & ((1i64 << bits) - 1i64);
+};
+
+pub func:is_zero = bool(Num:x) pure never fails { pass x.known && x.value == 0i64; };
+pub func:is_true = bool(Num:x) pure never fails { pass x.known && x.value != 0i64; };
+
+pub func:two = Num(Asm->:a, Op:op, Num:x, Num:y) never fails {
+    if (x.known && y.known) { pass raw number(raw apply_two(op, x.value, y.value)); }
+    // Some are settled by one side alone.
+    if (op == Op.And || op == Op.Both) {
+        if (raw is_zero(x) || raw is_zero(y)) { pass raw number(0i64); }
+    }
+    if (op == Op.Either) {
+        if (raw is_true(x) || raw is_true(y)) { pass raw number(1i64); }
+    }
+    if (op == Op.And && (x.known || y.known)) {
+        int64:mask = is (x.known) : x.value : y.value;
+        int64?:low = raw settled_low(a, is (x.known) : y : x, raw bit_width(mask));
+        if (low != NIL) { pass raw number((low ?? 0i64) & mask); }
+    }
+    if (!x.known && !y.known && (op == Op.Minus)) {
+        Node:p = a.nodes[x.node => int64];
+        Node:q = a.nodes[y.node => int64];
+        if (p.op == Op.Here && q.op == Op.Here && p.a == q.a) { pass raw number(p.value - q.value); }
+    }
+    pass Num{ known: false, value: 0i64, node: raw add_node(a, op, raw node_of(a, x), raw node_of(a, y), 0i64) };
+};

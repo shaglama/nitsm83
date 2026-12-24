@@ -1,0 +1,129 @@
+// Character maps: which numbers a piece of text stands for in the ROM.
+//
+// A mapping goes from a string of one or more characters to one or more numbers. The
+// longest one that fits is used, and a character that has none is its own bytes.
+
+mod:charmap;
+
+use "./state.npk".*;
+
+func:map_slot = int64(Asm->:a, int32:map, Span:key) never fails {
+    pass raw slot_of(raw hash_span(a, key, ((map => int64) + 1i64) =>! uint64), a.map_slots.count);
+};
+
+func:put_mapping = NIL(Asm->:a, int32:index) never fails {
+    Mapping:m = a.mappings[index => int64];
+    int64:at = raw map_slot(a, m.map, m.key);
+    while (a.map_slots[at] >= 0i32) unbounded { at = (at + 1i64) % a.map_slots.count; }    // it's at most half full
+    a.map_slots[at] = index;
+    pass NIL;
+};
+
+func:clear_map_slots = NIL(Asm->:a, int64:size) never fails {
+    drop list_clear(@a.map_slots);
+    drop list_reserve(@a.map_slots, size);
+    for (int64:i in 0i64...size) { drop list_push(@a.map_slots, -1i32); }
+    for (int64:i in 0i64...a.mappings.count) { drop put_mapping(a, i =>! int32); }
+    pass NIL;
+};
+
+// The mapping of exactly `key`, or -1.
+pub func:mapping_of = int32(Asm->:a, int32:map, Span:key) never fails {
+    if (a.map_slots.count == 0i64) { pass -1i32; }
+    int64:at = raw map_slot(a, map, key);
+    while (a.map_slots[at] >= 0i32) unbounded {             // as above
+        Mapping:m = a.mappings[a.map_slots[at] => int64];
+        if (m.map == map && raw same(a, m.key, key)) { pass a.map_slots[at]; }
+        at = (at + 1i64) % a.map_slots.count;
+    }
+    pass -1i32;
+};
+
+// Its values are the last `count` of `map_values`.
+pub func:add_mapping = NIL(Asm->:a, int32:map, Span:key, int64:first, int64:count) never fails {
+    int32:there = raw mapping_of(a, map, key);
+    if (there >= 0i32) {
+        a.mappings[there => int64].first_value = first;
+        a.mappings[there => int64].value_count = count;
+        pass NIL;
+    }
+    drop list_push(@a.mappings, Mapping{ map: map, key: key, first_value: first, value_count: count });
+    int64:m = map => int64;
+    a.maps[m].count = a.maps[m].count + 1i64;
+    if (key.len > a.maps[m].longest) { a.maps[m].longest = key.len; }
+    if (a.mappings.count * 2i64 > a.map_slots.count) { drop clear_map_slots(a, a.mappings.count * 4i64); }
+    else { drop put_mapping(a, (a.mappings.count - 1i64) =>! int32); }
+    pass NIL;
+};
+
+pub func:find_map = int32(Asm->:a, Span:name) never fails {
+    for (int64:i in 0i64...a.maps.count) {
+        if (raw same(a, a.maps[i].name, name)) { pass i =>! int32; }
+    }
+    pass -1i32;
+};
+
+// A new map, with everything the map `like` has, or empty when that's -1.
+pub func:add_map = int32(Asm->:a, Span:name, int32:like) never fails {
+    int32:map = a.maps.count =>! int32;
+    drop list_push(@a.maps, CharMap{ name: name, longest: 0i64, count: 0i64 });
+    if (like >= 0i32) {
+        for (int64:i in 0i64...a.mappings.count) {
+            Mapping:m = a.mappings[i];
+            if (m.map == like) { drop add_mapping(a, map, m.key, m.first_value, m.value_count); }
+        }
+    }
+    pass map;
+};
+
+// --- walking a string ------------------------------------------------------------------------
+
+// How many bytes the UTF-8 character at `at` has, no more than are left before `stop`.
+pub func:char_length = int64(Asm->:a, int64:at, int64:stop) never fails {
+    uint8:b = a.pool[at];
+    int64:n = is (b < 0C0hexu8) : 1i64 : (is (b < 0E0hexu8) : 2i64 : (is (b < 0F0hexu8) : 3i64 : 4i64));
+    pass is (n > stop - at) : stop - at : n;
+};
+
+pub struct:Step = { int32:mapping; int64:len; };
+
+// What the text at `from` in `s` begins with: the longest mapping that fits, or -1 and
+// one character.
+pub func:next_mapping = Step(Asm->:a, Span:s, int64:from) never fails {
+    int64:left = s.len - from;
+    int64:n = a.maps[a.map => int64].longest;
+    if (n > left) { n = left; }
+    while (n > 0i64) decreases n {
+        int32:m = raw mapping_of(a, a.map, Span{ at: s.at + from, len: n });
+        if (m >= 0i32) { pass Step{ mapping: m, len: n }; }
+        n = n - 1i64;
+    }
+    pass Step{ mapping: -1i32, len: is (left > 0i64) : raw char_length(a, s.at + from, s.at + s.len) : 0i64 };
+};
+
+// The numbers that `s` stands for, onto the end of `into`.
+pub func:convert = NIL(Asm->:a, Span:s, List<int64>->:into) never fails {
+    int64:i = 0i64;
+    while (i < s.len) decreases s.len - i {
+        Step:step = raw next_mapping(a, s, i);
+        if (step.mapping >= 0i32) {
+            Mapping:m = a.mappings[step.mapping => int64];
+            for (int64:k in 0i64...m.value_count) { drop list_push(into, a.map_values[m.first_value + k]); }
+        } else {
+            for (int64:k in 0i64...step.len) { drop list_push(into, a.pool[s.at + i + k] => int64); }
+        }
+        i = i + step.len;
+    }
+    pass NIL;
+};
+
+// Only the map that each source file starts with, which has nothing in it.
+pub func:clear_maps = NIL(Asm->:a) never fails {
+    drop list_clear(@a.maps);
+    drop list_clear(@a.mappings);
+    drop list_clear(@a.map_values);
+    drop list_clear(@a.pushed_maps);
+    drop clear_map_slots(a, 1024i64);
+    a.map = raw add_map(a, raw keep(a, "main"), -1i32);
+    pass NIL;
+};

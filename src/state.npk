@@ -1,0 +1,579 @@
+// What the assembler knows while it works: the text it has read, where in that
+// text it is, the symbols, the sections and what's in them. The other files are
+// the things it does with them.
+//
+// ALL TEXT IS IN ONE POOL. Source files, names, strings and macro arguments are
+// appended to `pool` and never taken out, and everything else says where in the
+// pool its text is, with a `Span`. So a macro's body is a piece of the file it was
+// written in, and running it copies nothing.
+
+mod:state;
+
+use "../.nitpick/lib/nio.npk".*;
+use "./arith.npk".*;
+use "./chars.npk".*;
+use "./words.npk".*;
+
+// Something is wrong with the source, and it has been reported. What's left of the
+// line is skipped.
+pub error:Refused;
+// The assembler can't go on at all, and has said why.
+pub error:GaveUp;
+
+#[derive(Copy)]
+pub struct:Span = { int64:at; int64:len; };
+
+// --- where things are written -------------------------------------------------------
+
+#[derive(Copy)]
+pub enum:Kind = {
+    File;
+    Macro;
+    Loop;           // the body of a REPT or FOR
+    Paste;          // a string constant, an {interpolation} or a macro argument, in the middle of a line
+};
+
+// How the reader got to a piece of text, for the messages. A `Paste` has none: what's
+// wrong in one is reported where it was pasted.
+#[derive(Copy)]
+pub struct:Trace = {
+    Kind:kind;
+    Span:file;          // the file the text is written in
+    Span:name;          // the macro
+    int64:turn;         // of the loop, from 1
+    int32:up;           // the trace of the line that brought us here, or -1
+    int64:up_line;
+    bool:quiet;         // written with a `?`: leave it out of messages
+};
+
+#[derive(Copy)]
+pub struct:Loc = {
+    int32:trace;
+    int64:line;
+    int64:line_at;      // where in the pool the line starts
+    int64:at;           // and the character meant
+};
+
+// A piece of text being read.
+#[derive(Copy)]
+pub struct:Frame = {
+    Kind:kind;
+    int64:start;
+    int64:pos;
+    int64:end_at;
+    int64:line;
+    int64:line_at;
+    int32:trace;
+    int32:call;         // the macro it's in, in `calls`, or -1
+    int64:tag;          // of the macro or the loop's turn, in `tags`, or -1
+    int64:conds;        // how many IFs were open when it began
+    // a loop's
+    int64:first_line;
+    int64:turns_left;
+    int32:counter;      // FOR's variable, or -1
+    int64:next;
+    int64:step;
+};
+
+// A macro being run, and its arguments.
+#[derive(Copy)]
+pub struct:Call = {
+    int64:first;        // in `args`
+    int64:count;
+    int64:shifted;      // how many SHIFT has dropped
+};
+
+#[derive(Copy)]
+pub struct:Cond = {
+    bool:taken;         // one of its branches has been assembled
+    Loc:loc;
+};
+
+// --- symbols ------------------------------------------------------------------------
+
+#[derive(Copy)]
+pub enum:What = {
+    Unknown;            // used, and not defined yet
+    Label;
+    Constant;           // EQU
+    Variable;           // =
+    Text;               // EQUS
+    Macro;
+};
+
+#[derive(Copy)]
+pub struct:Symbol = {
+    Span:name;
+    What:what;
+    int64:value;        // a number, or a label's place in its section
+    int32:section;
+    Span:text;          // of an EQUS, or a macro's body
+    int64:first_line;   // where a macro's body starts
+    Loc:loc;            // where it was defined, or first used
+    bool:exported;
+    bool:quiet;         // a macro written `MACRO?`
+    int32:from_file;         // which of the source files on the command line it belongs to
+};
+
+// --- expressions that have to wait --------------------------------------------------
+
+#[derive(Copy)]
+pub struct:Node = { Op:op; int32:a; int32:b; int64:value; };
+
+// A value: `value` when it's known already, and otherwise the expression at `node`.
+#[derive(Copy)]
+pub struct:Num = { bool:known; int64:value; int32:node; };
+
+// --- sections -----------------------------------------------------------------------
+
+#[derive(Copy)]
+pub enum:Region = { Rom0; RomX; Vram; Sram; Wram0; WramX; Oam; Hram; };
+
+#[derive(Copy)]
+pub enum:Style = { Plain; Union; Fragment; };
+
+pub struct:Section = {
+    Span:name;
+    Region:region;
+    Style:style;
+    int64:org;          // or -1, as the next three
+    int64:bank;
+    int64:align;        // how many low bits of its address are settled, 0 for none
+    int64:align_to;     // and what they are
+    int64:size;
+    List<uint8>:data;   // `size` bytes in ROM, none in RAM
+    bool:loaded;        // made by LOAD: its bytes are in another section
+    bool:floated;       // its address was for the linker to choose
+    bool:finished;      // nothing more can be added to it
+    Loc:loc;
+    int32:from_file;
+};
+
+#[derive(Copy)]
+pub enum:Fit = {
+    Byte;               // -128 to 255, or a warning
+    Word;
+    Long;
+    Jump;               // JR's distance: -128 to 127, or an error
+    HighPage;           // LDH's: FF00 to FFFF, or an error
+    Vector;             // RST's: one of eight addresses
+    Offset;             // SP's: -128 to 127, or a warning
+    Bit;                // 0 to 7, in bits 3 to 5 of the opcode
+};
+
+// Bytes to be filled in when the addresses are known.
+#[derive(Copy)]
+pub struct:Patch = { int32:section; int64:at; Fit:fit; int32:node; Loc:loc; };
+
+#[derive(Copy)]
+pub enum:Severity = { Warn; Fail; Fatal; };
+
+#[derive(Copy)]
+pub struct:Check = { int32:node; Severity:severity; Span:message; Loc:loc; };
+
+// Where the next byte goes, and what PUSHS keeps.
+#[derive(Copy)]
+pub struct:Place = {
+    int32:section;      // or -1
+    int64:at;
+    int32:load;         // the section made by LOAD that labels are in, or -1
+    int64:load_at;
+    int32:scope;        // the last label with no dot in its name, or -1
+    int32:local;        // the last one with a dot, or -1
+    int32:outer_scope;  // what the two were before the LOAD
+    int32:outer_local;
+    int64:unions;       // how many UNIONs were open
+};
+
+// A UNION in RAM: where it starts, and how far its longest part goes.
+#[derive(Copy)]
+pub struct:Overlap = { int64:start; int64:longest; Loc:loc; };
+
+// --- character maps -------------------------------------------------------------------
+
+#[derive(Copy)]
+pub struct:Mapping = { int32:map; Span:key; int64:first_value; int64:value_count; };
+
+#[derive(Copy)]
+pub struct:CharMap = { Span:name; int64:longest; int64:count; };
+
+// --- tokens ---------------------------------------------------------------------------
+
+#[derive(Copy)]
+pub enum:Tok = {
+    End;                // of the line
+    Name;               // `text`: `.local` comes as it's written
+    Keyword;            // `word`
+    Number;             // `value`
+    Text;               // a string
+    Letter;             // a 'character'
+    Nearby;             // `:+` or `:--`, `value` of them, negative to look back
+    Comma; Colon; Join; // `,` `:` `::`
+    Open; Close; OpenSquare; CloseSquare;
+    Becomes;            // `=`
+    Compound;           // `+=` and its like: `op`
+    Operator;           // one with two operands, or `-`, `+`: `op`
+    Bang; Tilde;        // `!` `~`
+    Glue; Same; NotSame;        // `++` `===` `!==`
+    At;                 // `@`
+};
+
+#[derive(Copy)]
+pub struct:Token = {
+    Tok:tok;
+    Word:word;
+    int64:value;
+    Op:op;
+    Span:text;
+    Loc:loc;
+};
+
+// --- options ----------------------------------------------------------------------------
+
+#[derive(Copy)]
+pub struct:Settings = {
+    int64:pad;          // what `ds` and gaps in ROM are filled with
+    int64:precision;    // fraction bits of a fixed-point number
+    int64:binary_digits;        // OPT b's two characters, as two bytes
+    int64:gfx_digits;           // OPT g's four
+};
+
+// ---------------------------------------------------------------------------------------
+
+pub struct:Asm = {
+    List<uint8>:pool;
+    List<uint8>:scratch;        // text being put together, before it goes in the pool
+
+    // reading
+    Frame:top;
+    List<Frame>:below;
+    List<Trace>:traces;
+    List<Call>:calls;
+    List<Span>:args;
+    List<Cond>:conds;
+    List<int64>:tags;           // the number in each one's `\@`, or 0 until it's used
+    int64:uniques;
+    bool:expanding;             // `\1` and {braces} mean something
+    Loc:here;
+    Token:token;
+    bool:peeked;
+    int64:pastes;               // so far on this line
+
+    // names
+    List<Symbol>:symbols;
+    List<int32>:slots;          // a hash table of them, a power of two long: an index, or -1
+    int32:file_number;         // of the source files on the command line, the one being read
+    List<int32>:nearby;         // the labels with no name, in order
+    int64:nearby_seen;
+    List<int64>:keywords;       // a hash table of `WORDS`
+    List<CharMap>:maps;
+    List<Mapping>:mappings;
+    List<int64>:map_values;
+    List<int32>:map_slots;
+    int64:mapped;
+    int32:map;                  // the current one
+    List<int32>:pushed_maps;
+
+    // what's been assembled
+    List<Node>:nodes;
+    List<Section>:sections;
+    List<Patch>:patches;
+    List<Check>:checks;
+    Place:place;
+    List<Place>:places;
+    List<Overlap>:overlaps;
+    int64:rs;                   // the symbol `_RS`
+    Word:half;                  // the register pair whose HIGH or LOW was just read, or Nothing
+    bool:plus_c;                // in brackets, where `$FF00 + C` has the register C
+    bool:found_c;
+    bool:tiny;                  // ROM0 goes to 7FFF, and there's no ROMX
+    bool:flat_wram;             // WRAM0 goes to DFFF, and there's no WRAMX
+    bool:dmg;                   // VRAM has one bank
+
+    Settings:settings;
+    List<Settings>:pushed_settings;
+    Settings:first_settings;    // what each source file starts with
+    List<string>:folders;       // where INCLUDE looks after the current one
+    List<string>:defines;       // of -D: `name=value`
+    List<string>:before;        // files to include before each source file
+
+    NioW:out;
+    NioW:err;
+    int64:errors;
+    int64:warnings;
+    int64:most_errors;
+    bool:warn;
+    bool:strict;                // a warning counts as an error
+};
+
+// --- the pool ----------------------------------------------------------------------------------
+
+pub func:nothing = Span() pure never fails { pass Span{ at: 0i64, len: 0i64 }; };
+
+pub func:keep = Span(Asm->:a, string:s) never fails {
+    int64:at = a.pool.count;
+    drop list_reserve(@a.pool, s.len);
+    for (int64:i in 0i64...s.len) { drop list_push(@a.pool, s.ptr[i]); }
+    pass Span{ at: at, len: s.len };
+};
+
+pub func:keep_bytes = Span(Asm->:a, fixed uint8[]:s) never fails {
+    int64:at = a.pool.count;
+    drop list_reserve(@a.pool, s.len);
+    for (int64:i in 0i64...s.len) { drop list_push(@a.pool, s[i]); }
+    pass Span{ at: at, len: s.len };
+};
+
+pub func:text_of = string(Asm->:a, Span:s) never fails {
+    if (s.len <= 0i64) { pass ""; }
+    uint8[]:view = a.pool[s.at...s.at + s.len];
+    pass string_concat(string_from_bytes(view.ptr, view.len), "");
+};
+
+pub func:part = Span(Span:s, int64:from, int64:to) pure never fails {
+    pass Span{ at: s.at + from, len: to - from };
+};
+
+pub func:same = bool(Asm->:a, Span:x, Span:y) never fails {
+    if (x.len != y.len) { pass false; }
+    if (x.at == y.at) { pass true; }
+    for (int64:i in 0i64...x.len) {
+        if (a.pool[x.at + i] != a.pool[y.at + i]) { pass false; }
+    }
+    pass true;
+};
+
+pub func:reads = bool(Asm->:a, Span:x, string:text) never fails {
+    if (x.len != text.len) { pass false; }
+    for (int64:i in 0i64...x.len) {
+        if (a.pool[x.at + i] != text.ptr[i]) { pass false; }
+    }
+    pass true;
+};
+
+// The same but for upper and lower case. `word` is in upper case.
+pub func:spells = bool(Asm->:a, Span:x, string:word) never fails {
+    if (x.len != word.len) { pass false; }
+    for (int64:i in 0i64...x.len) {
+        if (raw upper(a.pool[x.at + i] => int64) != (word.ptr[i] => int64)) { pass false; }
+    }
+    pass true;
+};
+
+// Text is put together in `scratch`, on top of what others are putting together there.
+pub func:begin_text = int64(Asm->:a) never fails { pass a.scratch.count; };
+
+pub func:add_char = NIL(Asm->:a, int64:c) never fails {
+    drop list_push(@a.scratch, (c & 0FFhexi64) =>! uint8);
+    pass NIL;
+};
+
+pub func:add_span = NIL(Asm->:a, Span:s) never fails {
+    for (int64:i in 0i64...s.len) { drop list_push(@a.scratch, a.pool[s.at + i]); }
+    pass NIL;
+};
+
+pub func:add_string = NIL(Asm->:a, string:s) never fails {
+    for (int64:i in 0i64...s.len) { drop list_push(@a.scratch, s.ptr[i]); }
+    pass NIL;
+};
+
+pub func:end_text = Span(Asm->:a, int64:from) never fails {
+    int64:at = a.pool.count;
+    for (int64:i in from...a.scratch.count) { drop list_push(@a.pool, a.scratch[i]); }
+    Span:s = Span{ at: at, len: a.scratch.count - from };
+    drop list_truncate(@a.scratch, from);
+    pass s;
+};
+
+// --- messages -----------------------------------------------------------------------------------
+
+func:spaces = string(int64:n) never fails {
+    string:s = "";
+    for (int64:i in 0i64...n) { s = s + " "; }
+    pass s;
+};
+
+// The line, and a mark under the character meant.
+func:show_line = NIL(Asm->:a, Loc:loc) {
+    int64:stop = loc.line_at;
+    while (stop < a.pool.count && !(raw ends_line(a.pool[stop] => int64))) decreases a.pool.count - stop {
+        stop = stop + 1i64;
+    }
+    if (stop == loc.line_at || stop - loc.line_at > 200i64) { pass NIL; }
+    string:number = int_to_string(loc.line);
+    string:margin = raw spaces(6i64 - number.len) + number + " | ";
+    relay nio_line(@a.err, margin + raw text_of(a, Span{ at: loc.line_at, len: stop - loc.line_at }));
+    if (loc.at < loc.line_at || loc.at > stop) { pass NIL; }
+    string:under = raw spaces(7i64) + "| ";
+    // A tab above has to be a tab below, or the mark is out of line.
+    for (int64:i in loc.line_at...loc.at) {
+        under = under + (is (a.pool[i] == 9u8) : "\t" : " ");
+    }
+    pass relay nio_line(@a.err, under + "^");
+};
+
+func:show_trace = NIL(Asm->:a, int32:first) {
+    int32:at = first;
+    // Each trace was made after the one above it.
+    while (at >= 0i32) decreases at {
+        Trace:t = a.traces[at => int64];
+        if (t.up >= 0i32 && !t.quiet) {
+            string:from = `&{raw text_of(a, a.traces[t.up => int64].file)}:&{t.up_line}`;
+            pick (t.kind) {
+                (Kind.Macro) { relay nio_line(@a.err, `  in macro "&{raw text_of(a, t.name)}", used at &{from}`); },
+                (Kind.Loop)  { relay nio_line(@a.err, `  in turn &{t.turn} of the loop at &{from}`); },
+                (Kind.File)  { relay nio_line(@a.err, `  included at &{from}`); },
+                (Kind.Paste) { }
+            }
+        }
+        at = t.up;
+    }
+    pass NIL;
+};
+
+pub func:say_at = NIL(Asm->:a, Loc:loc, string:how, string:what) {
+    if (loc.trace < 0i32) { pass relay nio_line(@a.err, `&{how}: &{what}`); }
+    string:file = raw text_of(a, a.traces[loc.trace => int64].file);
+    relay nio_line(@a.err, `&{file}:&{loc.line}:&{loc.at - loc.line_at + 1i64}: &{how}: &{what}`);
+    relay show_line(a, loc);
+    pass relay show_trace(a, loc.trace);
+};
+
+pub func:error_at = NIL(Asm->:a, Loc:loc, string:what) {
+    a.errors = a.errors + 1i64;
+    relay say_at(a, loc, "error", what);
+    if (a.errors >= a.most_errors) {
+        relay nio_line(@a.err, `stopped after &{a.errors} errors`);
+        fail GaveUp;
+    }
+    pass NIL;
+};
+
+pub func:warn_at = NIL(Asm->:a, Loc:loc, string:what) {
+    if (!a.warn) { pass NIL; }
+    if (a.strict) { pass relay error_at(a, loc, what); }
+    a.warnings = a.warnings + 1i64;
+    pass relay say_at(a, loc, "warning", what);
+};
+
+// Reports it and gives the line up.
+pub func:refuse_at = NIL(Asm->:a, Loc:loc, string:what) {
+    relay error_at(a, loc, what);
+    fail Refused;
+};
+
+pub func:refuse = NIL(Asm->:a, string:what) { pass relay refuse_at(a, a.here, what); };
+
+// --- the symbol table -----------------------------------------------------------------------------
+
+pub func:hash_span = uint64(Asm->:a, Span:s, uint64:seed) never fails {
+    uint64:h = 2166136261u64 ^ seed;
+    for (int64:i in 0i64...s.len) {
+        h = (h ^ (a.pool[s.at + i] => uint64)) *% 1099511628211u64;
+    }
+    pass h;
+};
+
+pub func:slot_of = int64(uint64:h, int64:slots) pure never fails
+    requires slots > 0i64 {
+    pass (h & ((slots - 1i64) =>! uint64)) =>! int64;
+};
+
+pub func:put_slot = NIL(Asm->:a, int32:index) never fails {
+    int64:at = raw slot_of(raw hash_span(a, a.symbols[index => int64].name, 0u64), a.slots.count);
+    // There's always an empty one: the table is never more than half full.
+    while (a.slots[at] >= 0i32) unbounded { at = (at + 1i64) % a.slots.count; }
+    a.slots[at] = index;
+    pass NIL;
+};
+
+// Forgets every name, for the next source file. The symbols themselves stay.
+pub func:clear_slots = NIL(Asm->:a, int64:size) never fails {
+    drop list_clear(@a.slots);
+    drop list_reserve(@a.slots, size);
+    for (int64:i in 0i64...size) { drop list_push(@a.slots, -1i32); }
+    pass NIL;
+};
+
+func:grow_slots = NIL(Asm->:a) never fails {
+    drop clear_slots(a, a.slots.count * 2i64);
+    for (int64:i in 0i64...a.symbols.count) {
+        Symbol:s = a.symbols[i];
+        if (s.from_file == a.file_number && s.name.len > 0i64) { drop put_slot(a, i =>! int32); }
+    }
+    pass NIL;
+};
+
+// The symbol with this name, or -1.
+pub func:find = int32(Asm->:a, Span:name) never fails {
+    int64:at = raw slot_of(raw hash_span(a, name, 0u64), a.slots.count);
+    while (a.slots[at] >= 0i32) unbounded {     // as above
+        if (raw same(a, a.symbols[a.slots[at] => int64].name, name)) { pass a.slots[at]; }
+        at = (at + 1i64) % a.slots.count;
+    }
+    pass -1i32;
+};
+
+// The symbol with this name, made if there is none.
+pub func:symbol_for = int32(Asm->:a, Span:name) never fails {
+    int32:there = raw find(a, name);
+    if (there >= 0i32) { pass there; }
+    if ((a.symbols.count + 1i64) * 2i64 > a.slots.count) { drop grow_slots(a); }
+    int32:index = a.symbols.count =>! int32;
+    drop list_push(@a.symbols, Symbol{
+        name: name, what: What.Unknown, value: 0i64, section: -1i32, text: raw nothing(), first_line: 0i64,
+        loc: a.here, exported: false, quiet: false, from_file: a.file_number
+    });
+    drop put_slot(a, index);
+    pass index;
+};
+
+// --- starting ------------------------------------------------------------------------------------------
+
+pub func:no_frame = Frame() pure never fails {
+    pass Frame{
+        kind: Kind.File, start: 0i64, pos: 0i64, end_at: 0i64, line: 0i64, line_at: 0i64, trace: -1i32,
+        call: -1i32, tag: -1i64, conds: 0i64,
+        first_line: 0i64, turns_left: 0i64, counter: -1i32, next: 0i64, step: 0i64
+    };
+};
+
+pub func:no_place = Place() pure never fails {
+    pass Place{ section: -1i32, at: 0i64, load: -1i32, load_at: 0i64, scope: -1i32, local: -1i32, outer_scope: -1i32, outer_local: -1i32, unions: 0i64 };
+};
+
+pub func:no_loc = Loc() pure never fails {
+    pass Loc{ trace: -1i32, line: 0i64, line_at: 0i64, at: 0i64 };
+};
+
+pub func:first_settings = Settings() pure never fails {
+    pass Settings{ pad: 0i64, precision: 16i64, binary_digits: 3031hexi64, gfx_digits: 30313233hexi64 };
+};
+
+pub func:asm_new = Asm() never fails {
+    Asm:a = Asm{
+        pool: raw list_init::<uint8>(65536i64), scratch: raw list_init::<uint8>(256i64),
+        top: raw no_frame(), below: raw list_init::<Frame>(16i64), traces: raw list_init::<Trace>(64i64),
+        calls: raw list_init::<Call>(16i64), args: raw list_init::<Span>(64i64), conds: raw list_init::<Cond>(16i64), tags: raw list_init::<int64>(256i64), uniques: 0i64, expanding: true,
+        here: raw no_loc(),
+        token: Token{ tok: Tok.End, word: Word.Nothing, value: 0i64, op: Op.Plus, text: raw nothing(), loc: raw no_loc() },
+        peeked: false, pastes: 0i64,
+        symbols: raw list_init::<Symbol>(1024i64), slots: raw list_init::<int32>(4096i64), file_number: 0i32,
+        nearby: raw list_init::<int32>(16i64), nearby_seen: 0i64, keywords: raw list_init::<int64>(1024i64),
+        maps: raw list_init::<CharMap>(4i64), mappings: raw list_init::<Mapping>(256i64),
+        map_values: raw list_init::<int64>(256i64), map_slots: raw list_init::<int32>(1024i64), mapped: 0i64, map: 0i32,
+        pushed_maps: raw list_init::<int32>(4i64),
+        nodes: raw list_init::<Node>(1024i64), sections: raw list_init::<Section>(64i64),
+        patches: raw list_init::<Patch>(1024i64), checks: raw list_init::<Check>(16i64),
+        place: raw no_place(), places: raw list_init::<Place>(4i64), overlaps: raw list_init::<Overlap>(4i64), rs: 0i64,
+        half: Word.Nothing, plus_c: false, found_c: false, tiny: false, flat_wram: false, dmg: false,
+        settings: raw first_settings(), first_settings: raw first_settings(),
+        pushed_settings: raw list_init::<Settings>(4i64), folders: raw list_init::<string>(4i64),
+        defines: raw list_init::<string>(4i64), before: raw list_init::<string>(4i64),
+        out: raw nio_stdout(), err: raw nio_stderr(), errors: 0i64, warnings: 0i64, most_errors: 20i64,
+        warn: true, strict: false
+    };
+    drop clear_slots(@a, 4096i64);
+    pass a;
+};

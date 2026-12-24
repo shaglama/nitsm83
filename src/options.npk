@@ -1,0 +1,195 @@
+// The command line.
+
+mod:options;
+
+use "../.nitpick/lib/nstr.npk".*;
+use "./chars.npk".{upper};
+use "./header.npk".*;
+use "./state.npk".*;
+
+pub struct:Options = {
+    List<string>:sources;
+    string:rom;
+    string:symbols;
+    string:map;
+    Header:header;
+    bool:leave;         // the header as it is
+    bool:help;
+};
+
+pub func:no_options = Options() never fails {
+    pass Options{
+        sources: raw list_init::<string>(4i64), rom: "", symbols: "", map: "",
+        header: raw no_header(), leave: false, help: false
+    };
+};
+
+func:text_of_arg = string(cstring:c) never fails {
+    pass string_concat(string_from_bytes(c.ptr, c.len), "");
+};
+
+// A number up to `most`: decimal, or in base 16 after a $ or 0x. NIL if it isn't one.
+func:number_in = int64?(string:s, int64:most) never fails {
+    int64:from = 0i64;
+    int64:base = 10i64;
+    if (raw nstr_starts_with(s, "$")) { from = 1i64; base = 16i64; }
+    if (raw nstr_starts_with(s, "0x")) { from = 2i64; base = 16i64; }
+    if (from >= s.len) { pass NIL; }
+    int64:v = 0i64;
+    for (int64:i in from...s.len) {
+        int64:c = s.ptr[i] => int64;
+        int64:d = 99i64;
+        if (c >= 48i64 && c <= 57i64) { d = c - 48i64; }
+        else if ((c | 32i64) >= 97i64 && (c | 32i64) <= 102i64) { d = (c | 32i64) - 87i64; }
+        if (d >= base) { pass NIL; }
+        v = v * base + d;
+        if (v > most) { pass NIL; }
+    }
+    pass v;
+};
+
+// The same but for upper and lower case. `name` is in upper case.
+func:same_letters = bool(string:s, string:name) never fails {
+    if (s.len != name.len) { pass false; }
+    for (int64:i in 0i64...s.len) {
+        if (raw upper(s.ptr[i] => int64) != (name.ptr[i] => int64)) { pass false; }
+    }
+    pass true;
+};
+
+// The header's number for a kind of cartridge, by its name.
+func:cartridge_in = int64?(string:s) never fails {
+    fixed string[28]:KINDS = [
+        "ROM", "MBC1", "MBC1+RAM", "MBC1+RAM+BATTERY", "MBC2", "MBC2+BATTERY",
+        "ROM+RAM", "ROM+RAM+BATTERY", "MMM01", "MMM01+RAM", "MMM01+RAM+BATTERY",
+        "MBC3+TIMER+BATTERY", "MBC3+TIMER+RAM+BATTERY", "MBC3", "MBC3+RAM", "MBC3+RAM+BATTERY",
+        "MBC5", "MBC5+RAM", "MBC5+RAM+BATTERY", "MBC5+RUMBLE", "MBC5+RUMBLE+RAM", "MBC5+RUMBLE+RAM+BATTERY",
+        "MBC6", "MBC7+SENSOR+RUMBLE+RAM+BATTERY", "POCKET+CAMERA", "BANDAI+TAMA5", "HUC3", "HUC1+RAM+BATTERY"
+    ];
+    fixed int64[28]:NUMBERS = [
+        00hexi64, 01hexi64, 02hexi64, 03hexi64, 05hexi64, 06hexi64,
+        08hexi64, 09hexi64, 0Bhexi64, 0Chexi64, 0Dhexi64,
+        0Fhexi64, 10hexi64, 11hexi64, 12hexi64, 13hexi64,
+        19hexi64, 1Ahexi64, 1Bhexi64, 1Chexi64, 1Dhexi64, 1Ehexi64,
+        20hexi64, 22hexi64, 0FChexi64, 0FDhexi64, 0FEhexi64, 0FFhexi64
+    ];
+    for (int64:i in 0i64...28i64) {
+        if (raw same_letters(s, KINDS[i])) { pass NUMBERS[i]; }
+    }
+    pass raw number_in(s, 255i64);
+};
+
+func:characters = int64?(string:s, int64:count) never fails {
+    if (s.len != count) { pass NIL; }
+    int64:v = 0i64;
+    for (int64:i in 0i64...count) { v = v * 256i64 + (s.ptr[i] => int64); }
+    pass v;
+};
+
+// An option that stands alone. False if it isn't one.
+func:flag = bool(string:word, Asm->:a, Options->:o) never fails {
+    if (string_equals(word, "--help") || string_equals(word, "-h")) { o.help = true; }
+    else if (string_equals(word, "--color")) { o.header.color = 80hexi64; }
+    else if (string_equals(word, "--color-only")) { o.header.color = 0C0hexi64; }
+    else if (string_equals(word, "--super")) { o.header.super = 3i64; }
+    else if (string_equals(word, "--not-japanese")) { o.header.region = 1i64; }
+    else if (string_equals(word, "--raw")) { o.leave = true; }
+    else if (string_equals(word, "--tiny")) { a.tiny = true; }
+    else if (string_equals(word, "--flat-wram")) { a.flat_wram = true; }
+    else if (string_equals(word, "--dmg")) { a.flat_wram = true; a.dmg = true; }
+    else if (string_equals(word, "--no-warnings")) { a.warn = false; }
+    else if (string_equals(word, "--strict")) { a.strict = true; }
+    else { pass false; }
+    pass true;
+};
+
+func:takes_value = bool(string:word) never fails {
+    fixed string[17]:NAMES = [
+        "-o", "-I", "-D", "-P", "--sym", "--map", "--title", "--game-id", "--maker", "--cartridge", "--ram", "--old-maker",
+        "--version", "--pad", "--precision", "--binary-digits", "--gfx-digits"
+    ];
+    for (int64:i in 0i64...17i64) { if (string_equals(word, NAMES[i])) { pass true; } }
+    pass string_equals(word, "--max-errors");
+};
+
+// An option with a value. What's wrong with it, or "".
+func:setting = string(string:word, string:value, Asm->:a, Options->:o) {
+    if (string_equals(word, "-o")) { o.rom = value + ""; pass ""; }
+    if (string_equals(word, "--sym")) { o.symbols = value + ""; pass ""; }
+    if (string_equals(word, "--map")) { o.map = value + ""; pass ""; }
+    if (string_equals(word, "-I")) { drop list_push(@a.folders, value + ""); pass ""; }
+    if (string_equals(word, "-D")) { drop list_push(@a.defines, value + ""); pass ""; }
+    if (string_equals(word, "-P")) { drop list_push(@a.before, value + ""); pass ""; }
+    if (string_equals(word, "--title")) { o.header.title = value + ""; pass ""; }
+    if (string_equals(word, "--game-id")) {
+        if (value.len != 4i64) { pass "--game-id takes four characters"; }
+        o.header.game_id = value + "";
+        pass "";
+    }
+    if (string_equals(word, "--maker")) {
+        if (value.len != 2i64) { pass "--maker takes two characters"; }
+        o.header.maker = value + "";
+        pass "";
+    }
+    if (string_equals(word, "--cartridge")) {
+        int64?:kind = raw cartridge_in(value);
+        if (kind == NIL) { pass `there's no kind of cartridge "&{value}"`; }
+        o.header.cartridge = kind ?? 0i64;
+        pass "";
+    }
+    if (string_equals(word, "--binary-digits")) {
+        int64?:c = raw characters(value, 2i64);
+        if (c == NIL) { pass "--binary-digits takes two characters"; }
+        a.first_settings.binary_digits = c ?? 0i64;
+        pass "";
+    }
+    if (string_equals(word, "--gfx-digits")) {
+        int64?:c = raw characters(value, 4i64);
+        if (c == NIL) { pass "--gfx-digits takes four characters"; }
+        a.first_settings.gfx_digits = c ?? 0i64;
+        pass "";
+    }
+    // The rest are numbers, and none is over 255 but the last.
+    bool:many = string_equals(word, "--max-errors");
+    int64?:given = raw number_in(value, is (many) : 1000000i64 : 255i64);
+    int64:n = given ?? -1i64;
+    string:wrong = is (n < 0i64) : `"&{value}" isn't a number that &{word} can have` : "";
+    if (many) { a.most_errors = is (n > 0i64) : n : 20i64; }
+    else if (string_equals(word, "--ram")) { o.header.ram = n; }
+    else if (string_equals(word, "--old-maker")) { o.header.old_maker = n; }
+    else if (string_equals(word, "--version")) { o.header.version = n; }
+    else if (string_equals(word, "--pad")) { a.first_settings.pad = is (n < 0i64) : 0i64 : n; }
+    else {
+        if (n < 1i64 || n > 31i64) { pass "--precision takes 1 to 31"; }
+        a.first_settings.precision = n;
+    }
+    pass wrong;
+};
+
+// Reads the command line into `a` and `o`. What's wrong with it, or "".
+pub func:options_in = string(cstring[]:argv, Asm->:a, Options->:o) {
+    int64:n = argv.len;
+    int64:i = 1i64;
+    while (i < n) decreases n - i {
+        string:word = raw text_of_arg(argv[i]);
+        i = i + 1i64;
+        if (!(raw nstr_starts_with(word, "-")) || word.len == 1i64) { drop list_push(@o.sources, move(word)); continue; }
+        if (raw flag(word, a, o)) { continue; }
+        // -DNAME and -Ifolder can be written together.
+        bool:joined = word.len > 2i64 && word.ptr[1i64] != 45u8;
+        string:option = is (joined) : string_slice(word, 0i64, 2i64) ?| "" : word + "";
+        if (!(raw takes_value(option))) { pass `there's no option &{option}`; }
+        if (!joined && i >= n) { pass `&{option} needs something after it`; }
+        string:value = "";
+        if (joined) { value = string_slice(word, 2i64, word.len) ?| ""; }
+        else { value = raw text_of_arg(argv[i]); i = i + 1i64; }
+        string:wrong = relay setting(option, value, a, o);
+        if (wrong.len > 0i64) { pass wrong; }
+    }
+    if (o.help) { pass ""; }
+    if (o.sources.count == 0i64) { pass "it needs a source file"; }
+    if (raw title_room(@o.header) < o.header.title.len) {
+        pass `that title is &{o.header.title.len} characters long, and there's room for &{raw title_room(@o.header)}`;
+    }
+    pass "";
+};

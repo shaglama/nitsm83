@@ -1,0 +1,149 @@
+// The assembler's arithmetic: 32-bit two's complement, as RGBDS documents it.
+//
+// A value travels as an `int64` that always holds a signed 32-bit number. Every
+// operation here takes such values and gives one back, so an expression means
+// the same whether it's worked out while assembling or after the sections have
+// been placed. Division and modulo round down, and a shift by any amount means
+// something: too far left gives 0, too far right gives the sign, and a negative
+// amount shifts the other way.
+
+mod:arith;
+
+#[derive(Copy)]
+pub enum:Op = {
+    // what a leaf stands for
+    Number;             // `value`
+    Symbol;             // the address or value of symbol `a`
+    Here;               // an address: `value` bytes into section `a`
+    BankOfSymbol;       // of symbol `a`
+    BankOfSection;      // of the section whose name is `a` bytes at `value` in the pool
+    SizeOfSection;
+    StartOfSection;
+    // with one operand
+    Negate; Complement; Not; High; Low; BitWidth; TzCount;
+    // with two
+    Power; Times; Divide; Modulo;
+    ShiftLeft; ShiftRight; ShiftRightZero;
+    And; Or; Xor;
+    Plus; Minus;
+    Equal; NotEqual; Less; Greater; LessEqual; GreaterEqual;
+    Both; Either;
+};
+
+Rules<int64>:Word32 = { $ >= -2147483648i64, $ <= 2147483647i64 };
+
+// The low 32 bits of `v`, as a signed number.
+pub func:wrap = int64(int64:v) pure never fails
+    ensures result >= -2147483648i64 && result <= 2147483647i64 {
+    int64:low = v & 0FFFFFFFFhexi64;
+    pass is (low > 2147483647i64) : low - 4294967296i64 : low;
+};
+
+// The same bits as a number from 0 to 4,294,967,295.
+pub func:unsigned = int64(int64:v) pure never fails
+    ensures result >= 0i64 && result <= 4294967295i64 {
+    pass v & 0FFFFFFFFhexi64;
+};
+
+func:divide = int64(limit<Word32> int64:x, limit<Word32> int64:y) pure never fails
+    requires y != 0i64 {
+    int64:q = x / y;
+    if (x % y != 0i64 && (x < 0i64) != (y < 0i64)) { pass q - 1i64; }
+    pass raw wrap(q);
+};
+
+func:modulo = int64(limit<Word32> int64:x, limit<Word32> int64:y) pure never fails
+    requires y != 0i64 {
+    int64:r = x % y;
+    if (r != 0i64 && (r < 0i64) != (y < 0i64)) { pass r + y; }
+    pass r;
+};
+
+func:left = int64(int64:x, int64:by) pure never fails {
+    if (by < 0i64 || by > 31i64) { pass 0i64; }
+    pass raw wrap(raw unsigned(x) << by);
+};
+
+func:right = int64(int64:x, int64:by, bool:zero) pure never fails {
+    int64:from = is (zero) : raw unsigned(x) : x;
+    if (by < 0i64 || by > 31i64) { pass is (from < 0i64) : -1i64 : 0i64; }
+    pass raw wrap(from >> by);
+};
+
+// Only for an exponent of 0 or more.
+func:power = int64(int64:x, int64:y) pure never fails {
+    int64:base = x;
+    int64:left_over = raw unsigned(y);
+    int64:r = 1i64;
+    for (int64:i in 0i64...32i64) {
+        if ((left_over & 1i64) != 0i64) { r = raw wrap(r *% base); }
+        base = raw wrap(base *% base);
+        left_over = left_over >> 1i64;
+    }
+    pass r;
+};
+
+pub func:bit_width = int64(int64:v) pure never fails {
+    int64:n = 0i64;
+    for (int64:i in 0i64...32i64) {
+        if ((raw unsigned(v) >> i) != 0i64) { n = i + 1i64; }
+    }
+    pass n;
+};
+
+pub func:tz_count = int64(int64:v) pure never fails {
+    for (int64:i in 0i64...32i64) {
+        if (((raw unsigned(v) >> i) & 1i64) != 0i64) { pass i; }
+    }
+    pass 32i64;
+};
+
+func:truth = int64(bool:b) pure never fails { pass is (b) : 1i64 : 0i64; };
+
+pub func:apply_one = int64(Op:op, limit<Word32> int64:x) pure never fails {
+    pick (op) {
+        (Op.Negate)     { pass raw wrap(-x); },
+        (Op.Complement) { pass raw wrap(~x); },
+        (Op.Not)        { pass raw truth(x == 0i64); },
+        (Op.High)       { pass (x >> 8i64) & 0FFhexi64; },
+        (Op.Low)        { pass x & 0FFhexi64; },
+        (Op.BitWidth)   { pass raw bit_width(x); },
+        (Op.TzCount)    { pass raw tz_count(x); },
+        (*)             { pass 0i64; }
+    }
+};
+
+// True when `op` can't be done: a division by zero, or a negative exponent.
+pub func:impossible = bool(Op:op, int64:y) pure never fails {
+    if (op == Op.Divide || op == Op.Modulo) { pass y == 0i64; }
+    if (op == Op.Power) { pass y < 0i64; }
+    pass false;
+};
+
+// `impossible` is asked first; here such an operation just gives 0.
+pub func:apply_two = int64(Op:op, limit<Word32> int64:x, limit<Word32> int64:y) pure never fails {
+    if (raw impossible(op, y)) { pass 0i64; }
+    pick (op) {
+        (Op.Power)          { pass raw power(x, y); },
+        (Op.Times)          { pass raw wrap(x *% y); },
+        (Op.Divide)         { pass is (y == 0i64) : 0i64 : raw divide(x, y); },
+        (Op.Modulo)         { pass is (y == 0i64) : 0i64 : raw modulo(x, y); },
+        (Op.ShiftLeft)      { pass is (y < 0i64) : raw right(x, -y, false) : raw left(x, y); },
+        (Op.ShiftRight)     { pass is (y < 0i64) : raw left(x, -y) : raw right(x, y, false); },
+        (Op.ShiftRightZero) { pass is (y < 0i64) : raw left(x, -y) : raw right(x, y, true); },
+        (Op.And)            { pass raw wrap(x & y); },
+        (Op.Or)             { pass raw wrap(x | y); },
+        (Op.Xor)            { pass raw wrap(x ^ y); },
+        (Op.Plus)           { pass raw wrap(x + y); },
+        (Op.Minus)          { pass raw wrap(x - y); },
+        (Op.Equal)          { pass raw truth(x == y); },
+        (Op.NotEqual)       { pass raw truth(x != y); },
+        (Op.Less)           { pass raw truth(x < y); },
+        (Op.Greater)        { pass raw truth(x > y); },
+        (Op.LessEqual)      { pass raw truth(x <= y); },
+        (Op.GreaterEqual)   { pass raw truth(x >= y); },
+        (Op.Both)           { pass raw truth(x != 0i64 && y != 0i64); },
+        (Op.Either)         { pass raw truth(x != 0i64 || y != 0i64); },
+        (*)                 { pass 0i64; }
+    }
+};

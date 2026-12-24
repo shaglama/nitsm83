@@ -1,0 +1,336 @@
+// The characters of the source, one at a time, with everything that pastes text into
+// the middle of a line already done.
+//
+// WHAT'S BEING READ IS A STACK. At the bottom is the source file; on top of it the
+// file it includes, the macro or the loop that's running, and above those the pieces
+// pasted into a line: `\1` in a macro, `{symbol}`, a string constant's name. `peek`
+// gives the next character of the topmost one, and drops a pasted piece when it's at
+// its end, so nobody else has to know where a character came from.
+
+mod:reader;
+
+use "./chars.npk".*;
+use "./format.npk".*;
+use "./state.npk".*;
+use "./values.npk".*;
+
+fixed int64:DEEPEST = 128i64;           // files, macros, loops and pastes inside one another
+fixed int64:MOST_PASTES = 100000i64;    // on one line
+
+pub func:push_frame = NIL(Asm->:a, Frame:f) {
+    if (a.below.count >= DEEPEST) {
+        relay refuse(a, "this is 128 levels deep: does something here use itself?");
+    }
+    drop list_push(@a.below, a.top);
+    a.top = f;
+    pass NIL;
+};
+
+pub func:pop_frame = NIL(Asm->:a) never fails {
+    if (a.top.kind == Kind.Macro) {
+        // Its arguments go with it, and so do those of whatever it called.
+        int64:call = a.top.call => int64;
+        drop list_truncate(@a.args, a.calls[call].first);
+        drop list_truncate(@a.calls, call);
+    }
+    a.top = raw list_pop(@a.below);
+    pass NIL;
+};
+
+pub func:paste = NIL(Asm->:a, Span:s) {
+    a.pastes = a.pastes + 1i64;
+    if (a.pastes > MOST_PASTES) { relay refuse(a, "this line never stops expanding"); }
+    Frame:f = a.top;
+    f.kind = Kind.Paste;
+    f.start = s.at;
+    f.pos = s.at;
+    f.end_at = s.at + s.len;
+    pass relay push_frame(a, f);
+};
+
+// Remembers where we are, for the message if something is wrong here.
+pub func:mark = NIL(Asm->:a) never fails {
+    if (a.top.kind == Kind.Paste) { pass NIL; }
+    a.here = Loc{ trace: a.top.trace, line: a.top.line, line_at: a.top.line_at, at: a.top.pos };
+    pass NIL;
+};
+
+// --- macro arguments ----------------------------------------------------------------------
+
+pub func:arg_count = int64(Asm->:a) never fails {
+    if (a.top.call < 0i32) { pass 0i64; }
+    Call:c = a.calls[a.top.call => int64];
+    pass c.count - c.shifted;
+};
+
+// The nth argument, from 1; or from the last, which is -1.
+func:nth_arg = Span(Asm->:a, int64:n) {
+    if (a.top.call < 0i32) { relay refuse(a, "a macro argument, outside of a macro"); }
+    int64:count = raw arg_count(a);
+    int64:i = is (n < 0i64) : count + n : n - 1i64;
+    if (n == 0i64 || i < 0i64 || i >= count) {
+        relay refuse(a, `there is no argument &{n}: the macro was given &{count}`);
+    }
+    Call:c = a.calls[a.top.call => int64];
+    pass a.args[c.first + c.shifted + i];
+};
+
+func:next_raw = int64(Asm->:a, int64:ahead) never fails {
+    if (a.top.pos + ahead >= a.top.end_at) { pass NONE; }
+    pass a.pool[a.top.pos + ahead] => int64;
+};
+
+// Which argument `\<...>` means: a number or a symbol, after what's pasted in it.
+func:bracketed = Span(Asm->:a) {
+    bool:was = a.expanding;
+    a.expanding = true;
+    int64:from = raw begin_text(a);
+    int64:c = relay peek(a);
+    while (c != GREATER) unbounded {            // to the end of the line at most
+        if (raw ends_line(c)) { relay refuse(a, "this has no closing >"); }
+        drop add_char(a, c);
+        drop skip(a);
+        c = relay peek(a);
+    }
+    drop skip(a);
+    a.expanding = was;
+    Span:s = raw end_text(a, from);
+    bool:negative = s.len > 0i64 && a.pool[s.at] == 45u8;
+    int64:i = is (negative) : 1i64 : 0i64;
+    if (i >= s.len) { relay refuse(a, "an argument's number goes between < and >"); }
+    int64:n = 0i64;
+    if (raw is_digit(a.pool[s.at + i] => int64)) {
+        for (int64:k in i...s.len) {
+            int64:d = a.pool[s.at + k] => int64;
+            if (!(raw is_digit(d)) || n > 100000i64) { relay refuse(a, `"&{raw text_of(a, s)}" isn't an argument's number`); }
+            n = n * 10i64 + (d - ZERO);
+        }
+    } else {
+        Num:v = relay named_number(a, raw part(s, i, s.len));
+        n = v.value;
+    }
+    pass relay nth_arg(a, is (negative) : -n : n);
+};
+
+// The value of a symbol that has to be known by now.
+func:named_number = Num(Asm->:a, Span:name) {
+    if (raw reads(a, name, "_NARG")) { pass raw number(raw arg_count(a)); }
+    int32:index = raw find(a, name);
+    if (index < 0i32) { relay refuse(a, `"&{raw text_of(a, name)}" isn't defined`); }
+    Num:v = raw symbol_value(a, index);
+    if (!v.known) { relay refuse(a, `"&{raw text_of(a, name)}" isn't a number that's known yet`); }
+    pass v;
+};
+
+// With a `\` next in the text: what it stands for, taken, if it's `\1`, `\<...>`, `\#`
+// or `\@`. NIL, with nothing taken, if it isn't one of those.
+pub func:take_arg = Span?(Asm->:a) {
+    int64:c = raw next_raw(a, 1i64);
+    if (c >= 49i64 && c <= NINE) {
+        a.top.pos = a.top.pos + 2i64;
+        pass relay nth_arg(a, c - ZERO);
+    }
+    if (c == LESS) {
+        a.top.pos = a.top.pos + 2i64;
+        pass relay bracketed(a);
+    }
+    if (c == HASH) {
+        if (a.top.call < 0i32) { relay refuse(a, "a macro's arguments, outside of a macro"); }
+        a.top.pos = a.top.pos + 2i64;
+        int64:from = raw begin_text(a);
+        int64:count = raw arg_count(a);
+        for (int64:i in 1i64..count) {
+            if (i > 1i64) { drop add_char(a, COMMA); }
+            Span:arg = relay nth_arg(a, i);
+            drop add_span(a, arg);
+            // An empty one at the end would be lost if this is given to another macro.
+            if (i == count && arg.len == 0i64) { drop add_char(a, COMMA); }
+        }
+        pass raw end_text(a, from);
+    }
+    if (c == AT) {
+        int64:tag = a.top.tag;
+        if (tag < 0i64) { relay refuse(a, "this only means something in a macro or a loop"); }
+        a.top.pos = a.top.pos + 2i64;
+        if (a.tags[tag] == 0i64) { a.uniques = a.uniques + 1i64; a.tags[tag] = a.uniques; }
+        pass raw keep(a, `_u&{a.tags[tag]}`);
+    }
+    pass NIL;
+};
+
+// --- {symbol} -----------------------------------------------------------------------------------
+
+// The full name of a symbol: one that starts with a dot belongs to the last label
+// that has none. `.` and `..` are the two labels we're under.
+pub func:full_name = Span(Asm->:a, Span:name) {
+    if (name.len == 0i64 || a.pool[name.at] != 46u8) { pass name; }
+    if (name.len == 2i64 && a.pool[name.at + 1i64] == 46u8) {
+        if (a.place.local < 0i32) { relay refuse(a, "there's no local label above for .. to stand for"); }
+        pass a.symbols[a.place.local => int64].name;
+    }
+    if (a.place.scope < 0i32) {
+        relay refuse(a, `there's no label above for "&{raw text_of(a, name)}" to belong to`);
+    }
+    Span:scope = a.symbols[a.place.scope => int64].name;
+    if (name.len == 1i64) { pass scope; }
+    int64:from = raw begin_text(a);
+    drop add_span(a, scope);
+    drop add_span(a, name);
+    pass raw end_text(a, from);
+};
+
+// The address the next byte will have.
+pub func:pc = Num(Asm->:a) {
+    if (a.place.load >= 0i32) { pass raw address(a, a.place.load, a.place.load_at); }
+    if (a.place.section < 0i32) { relay refuse(a, "there's no address here: no SECTION has begun"); }
+    pass raw address(a, a.place.section, a.place.at);
+};
+
+func:show_symbol = Span(Asm->:a, Span:format, bool:has_format, Span:name) {
+    Format:f = raw plain_format();
+    if (has_format) {
+        Format?:given = raw read_format(a, format);
+        if (given == NIL) { relay refuse(a, `"&{raw text_of(a, format)}" isn't a format`); }
+        f = given ?? f;
+    }
+    int64:from = raw begin_text(a);
+    if (raw reads(a, name, "__SCOPE__")) {
+        drop add_string(a, is (a.place.local >= 0i32) : ".." : (is (a.place.scope >= 0i32) : "." : ""));
+        pass raw end_text(a, from);
+    }
+    Num:v = raw number(0i64);
+    if (raw reads(a, name, "@")) { v = relay pc(a); }
+    else if (raw reads(a, name, "_NARG")) { v = raw number(raw arg_count(a)); }
+    else if (raw reads(a, name, "_RS")) { v = raw number(a.rs); }
+    else {
+        bool:is_scope = raw reads(a, name, ".") || raw reads(a, name, "..");
+        Span:full = relay full_name(a, name);
+        if (is_scope) { drop add_span(a, full); pass raw end_text(a, from); }
+        int32:index = raw find(a, full);
+        What:what = is (index < 0i32) : What.Unknown : a.symbols[(is (index < 0i32) : 0i32 : index) => int64].what;
+        pick (what) {
+            (What.Unknown) { relay refuse(a, `"&{raw text_of(a, full)}" isn't defined`); },
+            (What.Macro) { relay refuse(a, `"&{raw text_of(a, full)}" is a macro, and has no value to put here`); },
+            (What.Text) {
+                string:fault = raw format_fault(f, true);
+                if (fault.len > 0i64) { relay refuse(a, fault); }
+                drop add_formatted_text(a, f, a.symbols[index => int64].text);
+                pass raw end_text(a, from);
+            },
+            (What.Label, What.Constant, What.Variable) { v = raw symbol_value(a, index); }
+        }
+    }
+    if (!v.known) { relay refuse(a, `the address of "&{raw text_of(a, name)}" isn't known until everything has its place`); }
+    string:fault = raw format_fault(f, false);
+    if (fault.len > 0i64) { relay refuse(a, fault); }
+    relay add_number(a, f, v.value, a.settings.precision);
+    pass raw end_text(a, from);
+};
+
+// After the `{`: the text to put in its place. It can have others inside it.
+pub func:interpolation = Span(Asm->:a) {
+    bool:was = a.expanding;
+    a.expanding = false;
+    int64:from = raw begin_text(a);
+    Span:format = raw nothing();
+    bool:has_format = false;
+    while (true) unbounded {                    // to the end of the line at most
+        int64:c = relay peek(a);
+        if (raw ends_line(c)) { relay refuse(a, "this has no closing }"); }
+        if (c == BACKSLASH) {
+            Span?:arg = relay take_arg(a);
+            if (arg == NIL) { relay refuse(a, "a \\ can't be part of a name"); }
+            drop add_span(a, arg ?? raw nothing());
+            continue;
+        }
+        drop skip(a);
+        if (c == CLOSE_BRACE) { break; }
+        if (c == OPEN_BRACE) {
+            Span:inner = relay interpolation(a);
+            drop add_span(a, inner);
+        } else if (c == COLON && !has_format) {
+            format = raw end_text(a, from);
+            has_format = true;
+        } else { drop add_char(a, c); }
+    }
+    a.expanding = was;
+    Span:name = raw end_text(a, from);
+    pass relay show_symbol(a, format, has_format, name);
+};
+
+// --- characters ------------------------------------------------------------------------------------
+
+// The next character, or NONE at the end of a file, a macro or a loop.
+pub func:peek = int64(Asm->:a) {
+    while (true) unbounded {                    // `paste` and `push_frame` count
+        if (a.top.pos >= a.top.end_at) {
+            if (a.top.kind != Kind.Paste) { pass NONE; }
+            drop pop_frame(a);
+            continue;
+        }
+        int64:c = a.pool[a.top.pos] => int64;
+        if (!a.expanding) { pass c; }
+        if (c == BACKSLASH) {
+            Span?:arg = relay take_arg(a);
+            if (arg == NIL) { pass c; }
+            relay paste(a, arg ?? raw nothing());
+        } else if (c == OPEN_BRACE) {
+            a.top.pos = a.top.pos + 1i64;
+            Span:s = relay interpolation(a);
+            relay paste(a, s);
+        } else { pass c; }
+    }
+    pass NONE;
+};
+
+// Takes the character that `peek` gave.
+pub func:skip = NIL(Asm->:a) never fails {
+    if (a.top.pos >= a.top.end_at) { pass NIL; }
+    uint8:c = a.pool[a.top.pos];
+    a.top.pos = a.top.pos + 1i64;
+    if (a.top.kind != Kind.Paste && c == 10u8) {
+        a.top.line = a.top.line + 1i64;
+        a.top.line_at = a.top.pos;
+    }
+    pass NIL;
+};
+
+// After a `\` that has been taken, when only blanks and a comment follow it: goes to the
+// start of the next line. False when there's something else.
+pub func:continues = bool(Asm->:a) {
+    int64:c = relay peek(a);
+    while (raw is_blank(c)) unbounded {         // to the end of the line at most
+        drop skip(a);
+        c = relay peek(a);
+    }
+    if (c == SEMICOLON) { relay skip_comment(a); c = relay peek(a); }
+    if (c == RETURN) { drop skip(a); c = relay peek(a); }
+    if (c != NEWLINE) { pass false; }
+    drop skip(a);
+    pass true;
+};
+
+pub func:skip_comment = NIL(Asm->:a) {
+    bool:was = a.expanding;
+    a.expanding = false;
+    while (!(raw ends_line(relay peek(a)))) unbounded { drop skip(a); }
+    a.expanding = was;
+    pass NIL;
+};
+
+// After a `/` that has been taken, with a `*` next.
+pub func:skip_block_comment = NIL(Asm->:a) {
+    bool:was = a.expanding;
+    a.expanding = false;
+    drop skip(a);
+    int64:before = 0i64;
+    while (true) unbounded {                    // to the end of the file at most
+        int64:c = relay peek(a);
+        if (c == NONE) { relay refuse(a, "this comment has no closing */"); }
+        drop skip(a);
+        if (before == STAR && c == SLASH) { break; }
+        before = c;
+    }
+    a.expanding = was;
+    pass NIL;
+};

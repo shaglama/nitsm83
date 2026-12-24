@@ -1,0 +1,727 @@
+// Expressions: numbers, strings, the operators between them and the built-in functions.
+
+mod:expr;
+
+use "./arith.npk".*;
+use "./charmap.npk".*;
+use "./chars.npk".*;
+use "./files.npk".*;
+use "./fixed_point.npk".*;
+use "./format.npk".*;
+use "./lexer.npk".*;
+use "./reader.npk".*;
+use "./regions.npk".*;
+use "./state.npk".*;
+use "./values.npk".*;
+use "./words.npk".*;
+
+pub struct:Value = {
+    bool:is_text;
+    Span:text;
+    Num:num;
+    Loc:loc;            // where it began
+};
+
+func:of_num = Value(Num:n, Loc:loc) never fails {
+    pass Value{ is_text: false, text: raw nothing(), num: n, loc: loc };
+};
+
+func:of_int = Value(int64:v, Loc:loc) never fails { pass raw of_num(raw number(v), loc); };
+
+func:of_text = Value(Span:s, Loc:loc) never fails {
+    pass Value{ is_text: true, text: s, num: raw number(0i64), loc: loc };
+};
+
+// A string where a number is wanted: the one number it stands for.
+pub func:as_number = Num(Asm->:a, Value:v) {
+    if (a.half != Word.Nothing) {
+        a.half = Word.Nothing;
+        relay refuse_at(a, v.loc, "a number belongs here, and this is a register");
+    }
+    if (!v.is_text) { pass v.num; }
+    List<int64>:values = raw list_init::<int64>(4i64);
+    drop convert(a, v.text, @values);
+    if (values.count != 1i64) {
+        relay refuse_at(a, v.loc, `a string is a number only when it stands for one, and this one stands for &{values.count}`);
+    }
+    pass raw number(values[0i64]);
+};
+
+// --- when a value has to be known ---------------------------------------------------------------
+
+// Why a value isn't known: the first thing in it that isn't.
+func:reason = string(Asm->:a, int32:node) never fails {
+    if (node < 0i32) { pass ""; }
+    Node:n = a.nodes[node => int64];
+    pick (n.op) {
+        (Op.Symbol, Op.BankOfSymbol) {
+            Symbol:s = a.symbols[n.a => int64];
+            string:name = raw text_of(a, s.name);
+            if (s.what == What.Unknown) { pass `"&{name}" isn't defined`; }
+            if (s.what == What.Macro) { pass `"&{name}" is a macro`; }
+            pass `where "&{name}" goes isn't known until everything has its place`;
+        },
+        (Op.Here) {
+            pass `it depends on where the section "&{raw text_of(a, a.sections[n.a => int64].name)}" goes, which isn't known until everything has its place`;
+        },
+        (Op.BankOfSection, Op.SizeOfSection, Op.StartOfSection) {
+            pass "it depends on a section that isn't finished, or has no place yet";
+        },
+        (Op.Number) { pass ""; },
+        (*) {
+            string:s = raw reason(a, n.a);
+            if (s.len > 0i64) { pass s; }
+            pass raw reason(a, n.b);
+        }
+    }
+};
+
+pub func:must_know = int64(Asm->:a, Num:n, Loc:loc) {
+    if (n.known) { pass n.value; }
+    relay refuse_at(a, loc, "this has to be known here, and " + raw reason(a, n.node));
+    pass 0i64;
+};
+
+// --- operators --------------------------------------------------------------------------------------
+
+func:rank = int64(Token:t) pure never fails {
+    if (t.tok == Tok.Same || t.tok == Tok.NotSame) { pass 3i64; }
+    if (t.tok == Tok.Glue) { pass 4i64; }
+    if (t.tok != Tok.Operator) { pass 0i64; }
+    pick (t.op) {
+        (Op.Either)       { pass 1i64; },
+        (Op.Both)         { pass 2i64; },
+        (Op.Equal, Op.NotEqual, Op.Less, Op.Greater, Op.LessEqual, Op.GreaterEqual) { pass 3i64; },
+        (Op.Plus, Op.Minus) { pass 4i64; },
+        (Op.And, Op.Or, Op.Xor) { pass 5i64; },
+        (Op.ShiftLeft, Op.ShiftRight, Op.ShiftRightZero) { pass 6i64; },
+        (Op.Times, Op.Divide, Op.Modulo) { pass 7i64; },
+        (Op.Power)        { pass 8i64; },
+        (*)               { pass 0i64; }
+    }
+};
+
+fixed int64:UNARY = 7i64;               // what `-` and `~` take in: a power, and nothing looser
+
+pub func:combine = Num(Asm->:a, Op:op, Num:x, Num:y, Loc:loc) {
+    if (y.known && raw impossible(op, y.value)) {
+        relay refuse_at(a, loc, is (op == Op.Power) : "a power has to be 0 or more" : "this divides by zero");
+    }
+    pass raw two(a, op, x, y);
+};
+
+func:binary = Value(Asm->:a, int64:above) {
+    Value:first = relay unary(a);
+    pass relay go_on(a, first, above);
+};
+
+// The operators that follow a value, looser ones than `above` left alone.
+func:go_on = Value(Asm->:a, Value:first, int64:above) {
+    Value:left = first;
+    while (true) unbounded {                    // each turn takes an operator
+        Token:t = relay look(a, false);
+        int64:r = raw rank(t);
+        if (r <= above) { pass left; }
+        a.peeked = false;
+        if (a.half != Word.Nothing) {
+            a.half = Word.Nothing;
+            relay refuse_at(a, left.loc, "a register can't be part of an expression");
+        }
+        if (a.plus_c) {
+            // `$FF00 + C`, in brackets: the C is a register, and isn't ours.
+            Token:next = relay look(a, true);
+            if (t.op == Op.Plus && next.tok == Tok.Keyword && next.word == Word.C) { a.found_c = true; pass left; }
+        }
+        Value:right = relay binary(a, is (r == 8i64) : r - 1i64 : r);
+        pick (t.tok) {
+            (Tok.Glue) {
+                int64:from = raw begin_text(a);
+                drop add_span(a, relay want_text(a, left));
+                drop add_span(a, relay want_text(a, right));
+                left = raw of_text(raw end_text(a, from), left.loc);
+            },
+            (Tok.Same, Tok.NotSame) {
+                bool:equal = raw same(a, relay want_text(a, left), relay want_text(a, right));
+                left = raw of_int(is (equal == (t.tok == Tok.Same)) : 1i64 : 0i64, left.loc);
+            },
+            (*) {
+                Num:x = relay as_number(a, left);
+                Num:y = relay as_number(a, right);
+                left = raw of_num(relay combine(a, t.op, x, y, t.loc), left.loc);
+            }
+        }
+    }
+    pass left;
+};
+
+func:unary = Value(Asm->:a) {
+    Token:t = relay look(a, true);
+    Op:op = Op.Number;
+    if (t.tok == Tok.Operator && t.op == Op.Minus) { op = Op.Negate; }
+    else if (t.tok == Tok.Operator && t.op == Op.Plus) { op = Op.Plus; }
+    else if (t.tok == Tok.Tilde) { op = Op.Complement; }
+    else if (t.tok == Tok.Bang) { op = Op.Not; }
+    if (op == Op.Number) { pass relay primary(a); }
+    a.peeked = false;
+    Value:v = relay binary(a, UNARY);
+    Num:n = relay as_number(a, v);
+    if (op == Op.Plus) { pass raw of_num(n, t.loc); }
+    pass raw of_num(raw one(a, op, n), t.loc);
+};
+
+// An expression that began with this many `!`, which have been taken.
+pub func:after_nots = Value(Asm->:a, int64:times, Loc:loc) {
+    Value:v = relay binary(a, UNARY);
+    Num:n = relay as_number(a, v);
+    for (int64:i in 0i64...times) { n = raw one(a, Op.Not, n); }
+    pass relay go_on(a, raw of_num(n, loc), 0i64);
+};
+
+pub func:want_text = Span(Asm->:a, Value:v) {
+    if (!v.is_text) { relay refuse_at(a, v.loc, "a string belongs here, and this is a number"); }
+    pass v.text;
+};
+
+pub func:expression = Value(Asm->:a) { pass relay binary(a, 0i64); };
+
+// A number, known or not.
+pub func:number_here = Num(Asm->:a) {
+    Value:v = relay expression(a);
+    pass relay as_number(a, v);
+};
+
+// A number that has to be known by now.
+pub func:known_here = int64(Asm->:a) {
+    Value:v = relay expression(a);
+    pass relay must_know(a, relay as_number(a, v), v.loc);
+};
+
+pub func:text_here = Span(Asm->:a) {
+    Value:v = relay expression(a);
+    pass relay want_text(a, v);
+};
+
+// --- one value ------------------------------------------------------------------------------------------
+
+func:primary = Value(Asm->:a) {
+    Token:t = relay take(a, true);
+    pick (t.tok) {
+        (Tok.Number)  { pass raw of_int(t.value, t.loc); },
+        (Tok.Text)    { pass raw of_text(t.text, t.loc); },
+        (Tok.Letter)  {
+            List<int64>:values = raw list_init::<int64>(4i64);
+            drop convert(a, t.text, @values);
+            if (values.count != 1i64) {
+                relay refuse_at(a, t.loc, `a character has to stand for one number, and this stands for &{values.count}`);
+            }
+            pass raw of_int(values[0i64], t.loc);
+        },
+        (Tok.Open)    {
+            bool:was = a.plus_c;
+            a.plus_c = false;
+            Value:v = relay binary(a, 0i64);
+            a.plus_c = was;
+            relay expect(a, Tok.Close, "a )");
+            // In brackets a string is a number, as RGBDS has it for DB.
+            if (v.is_text) {
+                Token:next = relay look(a, false);
+                if (raw rank(next) == 0i64) { pass raw of_num(relay as_number(a, v), t.loc); }
+            }
+            pass v;
+        },
+        (Tok.At)      { pass raw of_num(relay pc(a), t.loc); },
+        (Tok.Nearby)  { pass raw of_num(relay nearby_label(a, t.value), t.loc); },
+        (Tok.Name)    { pass relay named(a, t); },
+        (Tok.Keyword) { pass relay function(a, t); },
+        (Tok.OpenSquare) { relay refuse_at(a, t.loc, "a value can't begin with a [: fragments written in [[ ]] aren't supported"); },
+        (*)           { relay refuse_at(a, t.loc, `a value belongs here, not &{raw shown(a, t)}`); }
+    }
+    pass raw of_int(0i64, t.loc);
+};
+
+// The label without a name that's `n` away from here. One further on doesn't exist yet,
+// so each has a symbol of its own, which its definition will fill in.
+pub func:nearby_symbol = int32(Asm->:a, int64:index) never fails {
+    while (a.nearby.count <= index) decreases index - a.nearby.count {
+        int32:s = a.symbols.count =>! int32;
+        drop list_push(@a.symbols, Symbol{
+            name: raw nothing(), what: What.Unknown, value: 0i64, section: -1i32, text: raw nothing(), first_line: 0i64,
+            loc: a.here, exported: false, quiet: false, from_file: a.file_number
+        });
+        drop list_push(@a.nearby, s);
+    }
+    pass a.nearby[index];
+};
+
+func:nearby_label = Num(Asm->:a, int64:n) {
+    int64:index = is (n < 0i64) : a.nearby_seen + n : a.nearby_seen + n - 1i64;
+    if (index < 0i64) { relay refuse(a, `there are only &{a.nearby_seen} labels without a name above`); }
+    if (n > 100000i64) { relay refuse(a, "that's a long way off"); }
+    pass raw symbol_value(a, raw nearby_symbol(a, index));
+};
+
+func:named = Value(Asm->:a, Token:t) {
+    if (raw reads(a, t.text, "_NARG")) {
+        if (a.top.call < 0i32) { relay refuse_at(a, t.loc, "_NARG only means something in a macro"); }
+        pass raw of_int(raw arg_count(a), t.loc);
+    }
+    if (raw reads(a, t.text, "_RS")) { pass raw of_int(a.rs, t.loc); }
+    int32:index = raw symbol_for(a, relay full_name(a, t.text));
+    Symbol:s = a.symbols[index => int64];
+    pick (s.what) {
+        (What.Text)  { pass raw of_text(s.text, t.loc); },
+        (What.Macro) { relay refuse_at(a, t.loc, `"&{raw text_of(a, s.name)}" is a macro, and has no value`); },
+        (What.Unknown, What.Label, What.Constant, What.Variable) { }
+    }
+    pass raw of_num(raw symbol_value(a, index), t.loc);
+};
+
+// --- functions --------------------------------------------------------------------------------------------
+
+func:comma = NIL(Asm->:a) { pass relay expect(a, Tok.Comma, "a comma"); };
+
+func:next_text = Span(Asm->:a) { relay comma(a); pass relay text_here(a); };
+func:next_known = int64(Asm->:a) { relay comma(a); pass relay known_here(a); };
+
+func:function = Value(Asm->:a, Token:t) {
+    if (raw family(t.word) != Family.Function) {
+        relay refuse_at(a, t.loc, `a value belongs here, and "&{raw text_of(a, t.text)}" is a reserved word`);
+    }
+    bool:was = a.plus_c;
+    a.plus_c = false;
+    relay expect(a, Tok.Open, "a (");
+    Value:v = relay call(a, t);
+    relay expect(a, Tok.Close, "a )");
+    a.plus_c = was;
+    pass v;
+};
+
+func:call = Value(Asm->:a, Token:t) {
+    pick (t.word) {
+        (Word.High, Word.Low) {
+            Token:next = relay look(a, true);
+            if (next.tok == Tok.Keyword && (next.word == Word.Bc || next.word == Word.De || next.word == Word.Hl || next.word == Word.Af)) {
+                a.peeked = false;
+                a.half = next.word;
+                pass raw of_int(0i64, t.loc);
+            }
+            pass raw of_num(raw one(a, is (t.word == Word.High) : Op.High : Op.Low, relay number_here(a)), t.loc);
+        },
+        (Word.BitWidth) { pass raw of_num(raw one(a, Op.BitWidth, relay number_here(a)), t.loc); },
+        (Word.TzCount)  { pass raw of_num(raw one(a, Op.TzCount, relay number_here(a)), t.loc); },
+        (Word.IsConst)  {
+            Num:n = relay number_here(a);
+            pass raw of_int(is (n.known) : 1i64 : 0i64, t.loc);
+        },
+        (Word.Def)      {
+            Token:name = relay take_name(a);
+            if (name.tok == Tok.At) { pass raw of_int(1i64, t.loc); }
+            if (name.tok != Tok.Name) { relay refuse_at(a, name.loc, `a name belongs here, not &{raw shown(a, name)}`); }
+            if (raw reads(a, name.text, "_NARG")) { pass raw of_int(is (a.top.call >= 0i32) : 1i64 : 0i64, t.loc); }
+            if (raw reads(a, name.text, "_RS")) { pass raw of_int(1i64, t.loc); }
+            int32:s = raw find(a, relay full_name(a, name.text));
+            bool:there = false;
+            if (s >= 0i32) { there = a.symbols[s => int64].what != What.Unknown; }
+            pass raw of_int(is (there) : 1i64 : 0i64, t.loc);
+        },
+        (Word.Bank)     { pass raw of_num(relay bank_function(a), t.loc); },
+        (Word.SizeOf)   { pass raw of_num(relay size_function(a), t.loc); },
+        (Word.StartOf)  { pass raw of_num(relay start_function(a), t.loc); },
+        (Word.Section)  { pass raw of_text(relay section_function(a), t.loc); },
+        (Word.Div, Word.Mul, Word.Fmod, Word.Pow, Word.Log, Word.Atan2, Word.Round, Word.Ceil, Word.Floor,
+         Word.Sin, Word.Cos, Word.Tan, Word.Asin, Word.Acos, Word.Atan) {
+            int64:x = relay known_here(a);
+            int64:y = is (raw has_two_operands(t.word)) : relay next_known(a) : 0i64;
+            int64:bits = a.settings.precision;
+            if (relay took(a, Tok.Comma)) {
+                bits = relay known_here(a);
+                if (bits < 1i64 || bits > 31i64) { relay refuse_at(a, t.loc, "a fixed-point number has 1 to 31 fraction bits"); }
+            }
+            pass raw of_int(raw fixed_point(t.word, x, y, bits), t.loc);
+        },
+        (Word.StrLen, Word.ByteLen, Word.StrCmp, Word.StrFind, Word.StrRFind, Word.StrByte, Word.StrIn, Word.StrRin,
+         Word.InCharMap, Word.CharLen, Word.CharCmp, Word.CharSize, Word.CharVal) {
+            pass raw of_int(relay number_from_text(a, t), t.loc);
+        },
+        (*)             { pass raw of_text(relay text_function(a, t), t.loc); }
+    }
+};
+
+// A label's name after BANK or SECTION: its symbol.
+func:label_here = int32(Asm->:a, bool:defined) {
+    Token:t = relay take(a, true);
+    if (t.tok != Tok.Name) { relay refuse_at(a, t.loc, `a label belongs here, not &{raw shown(a, t)}`); }
+    int32:index = raw symbol_for(a, relay full_name(a, t.text));
+    Symbol:s = a.symbols[index => int64];
+    if (s.what != What.Label && (defined || s.what != What.Unknown)) {
+        relay refuse_at(a, t.loc, `"&{raw text_of(a, s.name)}" isn't a label`);
+    }
+    pass index;
+};
+
+func:section_now = int32(Asm->:a) {
+    if (a.place.section < 0i32) { relay refuse(a, "no SECTION has begun here"); }
+    pass is (a.place.load >= 0i32) : a.place.load : a.place.section;
+};
+
+func:about_section = Num(Asm->:a, Op:op, Span:name) never fails {
+    pass raw waiting(a, op, name.len =>! int32, name.at);
+};
+
+func:bank_function = Num(Asm->:a) {
+    Token:t = relay look(a, true);
+    if (t.tok == Tok.At) {
+        a.peeked = false;
+        int32:s = relay section_now(a);
+        int64:bank = raw bank_of(a, s);
+        if (bank >= 0i64) { pass raw number(bank); }
+        pass raw about_section(a, Op.BankOfSection, a.sections[s => int64].name);
+    }
+    if (t.tok == Tok.Name) {
+        int32:index = relay label_here(a, false);
+        Symbol:s = a.symbols[index => int64];
+        if (s.what == What.Label) {
+            int64:bank = raw bank_of(a, s.section);
+            if (bank >= 0i64) { pass raw number(bank); }
+        }
+        pass raw waiting(a, Op.BankOfSymbol, index, 0i64);
+    }
+    Span:name = relay text_here(a);
+    int32:s = raw find_section(a, name);
+    if (s >= 0i32) {
+        int64:bank = raw bank_of(a, s);
+        if (bank >= 0i64) { pass raw number(bank); }
+    }
+    pass raw about_section(a, Op.BankOfSection, name);
+};
+
+// The region a token names, taken.
+func:region_here = Region?(Asm->:a) {
+    Token:t = relay look(a, true);
+    if (t.tok != Tok.Keyword) { pass NIL; }
+    Region?:r = raw region_of(t.word);
+    if (r != NIL) { a.peeked = false; }
+    pass r;
+};
+
+func:size_function = Num(Asm->:a) {
+    Token:t = relay look(a, true);
+    if (t.tok == Tok.Keyword) {
+        if (t.word == Word.Bc || t.word == Word.De || t.word == Word.Hl || t.word == Word.Af || t.word == Word.Sp) {
+            a.peeked = false;
+            pass raw number(2i64);
+        }
+        if (t.word == Word.A || t.word == Word.B || t.word == Word.C || t.word == Word.D || t.word == Word.E
+            || t.word == Word.H || t.word == Word.L) {
+            a.peeked = false;
+            pass raw number(1i64);
+        }
+    }
+    Region?:r = relay region_here(a);
+    if (r != NIL) {
+        Area:it = raw area(a, r ?? Region.Rom0);
+        pass raw number(it.size);
+    }
+    Span:name = relay text_here(a);
+    int32:s = raw find_section(a, name);
+    if (s >= 0i32) {
+        if (a.sections[s => int64].finished) { pass raw number(a.sections[s => int64].size); }
+    }
+    pass raw about_section(a, Op.SizeOfSection, name);
+};
+
+func:start_function = Num(Asm->:a) {
+    Region?:r = relay region_here(a);
+    if (r != NIL) {
+        Area:it = raw area(a, r ?? Region.Rom0);
+        pass raw number(it.start);
+    }
+    Span:name = relay text_here(a);
+    int32:s = raw find_section(a, name);
+    if (s >= 0i32) {
+        if (a.sections[s => int64].org >= 0i64) { pass raw number(a.sections[s => int64].org); }
+    }
+    pass raw about_section(a, Op.StartOfSection, name);
+};
+
+func:section_function = Span(Asm->:a) {
+    Token:t = relay look(a, true);
+    if (t.tok == Tok.At) {
+        a.peeked = false;
+        pass a.sections[(relay section_now(a)) => int64].name;
+    }
+    int32:s = relay label_here(a, true);
+    pass a.sections[a.symbols[s => int64].section => int64].name;
+};
+
+// --- functions on strings ---------------------------------------------------------------------------------
+
+// Where the `n`th character begins; past the last one it's the end.
+func:char_offset = int64(Asm->:a, Span:s, int64:n) never fails {
+    int64:i = 0i64;
+    int64:left = n;
+    while (left > 0i64 && i < s.len) decreases left {
+        i = i + raw char_length(a, s.at + i, s.at + s.len);
+        left = left - 1i64;
+    }
+    pass i;
+};
+
+func:char_count = int64(Asm->:a, Span:s) never fails {
+    int64:n = 0i64;
+    int64:i = 0i64;
+    while (i < s.len) decreases s.len - i {
+        i = i + raw char_length(a, s.at + i, s.at + s.len);
+        n = n + 1i64;
+    }
+    pass n;
+};
+
+// An index that counts from the end when it's negative, held to 0 and `count`.
+func:index_in = int64(int64:i, int64:count) never fails {
+    int64:n = is (i < 0i64) : i + count : i;
+    pass is (n < 0i64) : 0i64 : (is (n > count) : count : n);
+};
+
+// Where `sub` is in `s`, the first time or the last, in bytes; or -1.
+func:find_text = int64(Asm->:a, Span:s, Span:sub, int64:from, bool:last) never fails {
+    int64:found = -1i64;
+    for (int64:i in from..s.len - sub.len) {
+        if (raw same(a, raw part(s, i, i + sub.len), sub)) {
+            if (!last) { pass i; }
+            found = i;
+        }
+    }
+    pass found;
+};
+
+func:compare = int64(int64:x, int64:y) pure never fails { pass is (x < y) : -1i64 : (is (x > y) : 1i64 : 0i64); };
+
+func:number_from_text = int64(Asm->:a, Token:t) {
+    Span:s = relay text_here(a);
+    pick (t.word) {
+        (Word.StrLen)    { pass raw char_count(a, s); },
+        (Word.ByteLen)   { pass s.len; },
+        (Word.InCharMap) { pass is (raw mapping_of(a, a.map, s) >= 0i32) : 1i64 : 0i64; },
+        (Word.CharLen)   {
+            int64:n = 0i64;
+            int64:i = 0i64;
+            while (i < s.len) decreases s.len - i {
+                Step:step = raw next_mapping(a, s, i);
+                i = i + step.len;
+                n = n + 1i64;
+            }
+            pass n;
+        },
+        (Word.CharSize, Word.CharVal) {
+            int32:m = raw mapping_of(a, a.map, s);
+            if (m < 0i32) { relay refuse_at(a, t.loc, `the character map has nothing for "&{raw text_of(a, s)}"`); }
+            Mapping:it = a.mappings[m => int64];
+            if (t.word == Word.CharSize) { pass it.value_count; }
+            int64:i = 0i64;
+            if (relay took(a, Tok.Comma)) {
+                i = relay known_here(a);
+                if (i < 0i64) { i = i + it.value_count; }
+            } else if (it.value_count != 1i64) {
+                relay refuse_at(a, t.loc, `"&{raw text_of(a, s)}" stands for &{it.value_count} numbers: say which one`);
+            }
+            if (i < 0i64 || i >= it.value_count) {
+                relay warn_at(a, t.loc, `"&{raw text_of(a, s)}" stands for only &{it.value_count}`);
+                pass 0i64;
+            }
+            pass a.map_values[it.first_value + i];
+        },
+        (Word.StrByte)   {
+            int64:i = relay next_known(a);
+            if (i < 0i64) { i = i + s.len; }
+            if (i < 0i64 || i >= s.len) {
+                relay warn_at(a, t.loc, `this string has only &{s.len} bytes`);
+                pass 0i64;
+            }
+            pass a.pool[s.at + i] => int64;
+        },
+        (Word.StrCmp)    {
+            Span:other = relay next_text(a);
+            int64:both = is (s.len < other.len) : s.len : other.len;
+            for (int64:i in 0i64...both) {
+                int64:c = raw compare(a.pool[s.at + i] => int64, a.pool[other.at + i] => int64);
+                if (c != 0i64) { pass c; }
+            }
+            pass raw compare(s.len, other.len);
+        },
+        (Word.CharCmp)   {
+            Span:other = relay next_text(a);
+            List<int64>:x = raw list_init::<int64>(16i64);
+            List<int64>:y = raw list_init::<int64>(16i64);
+            drop convert(a, s, @x);
+            drop convert(a, other, @y);
+            int64:both = is (x.count < y.count) : x.count : y.count;
+            for (int64:i in 0i64...both) {
+                int64:c = raw compare(x[i], y[i]);
+                if (c != 0i64) { pass c; }
+            }
+            pass raw compare(x.count, y.count);
+        },
+        (Word.StrFind, Word.StrRFind, Word.StrIn, Word.StrRin) {
+            Span:sub = relay next_text(a);
+            int64:at = raw find_text(a, s, sub, 0i64, t.word == Word.StrRFind || t.word == Word.StrRin);
+            // The two older ones count from 1.
+            int64:base = is (t.word == Word.StrIn || t.word == Word.StrRin) : 1i64 : 0i64;
+            if (at < 0i64) { pass base - 1i64; }
+            pass base + raw char_count(a, raw part(s, 0i64, at));
+        },
+        (*)              { pass 0i64; }
+    }
+};
+
+func:text_function = Span(Asm->:a, Token:t) {
+    if (t.word == Word.StrCat) {
+        int64:from = raw begin_text(a);
+        Token:next = relay look(a, true);
+        if (next.tok == Tok.Close) { pass raw nothing(); }
+        bool:more = true;
+        while (more) unbounded {                // each turn takes a string
+            Span:s = relay text_here(a);
+            drop add_span(a, s);
+            more = relay took(a, Tok.Comma);
+        }
+        pass raw end_text(a, from);
+    }
+    if (t.word == Word.RevChar) { pass relay reverse_char(a, t); }
+    Span:s = relay text_here(a);
+    pick (t.word) {
+        (Word.StrUpr, Word.StrLwr) {
+            int64:from = raw begin_text(a);
+            for (int64:i in 0i64...s.len) {
+                int64:c = a.pool[s.at + i] => int64;
+                drop add_char(a, is (t.word == Word.StrUpr) : raw upper(c) : raw lower(c));
+            }
+            pass raw end_text(a, from);
+        },
+        (Word.StrSlice) {
+            int64:count = raw char_count(a, s);
+            int64:start = relay next_known(a);
+            int64:stop = count;
+            if (relay took(a, Tok.Comma)) { stop = relay known_here(a); }
+            int64:from = raw index_in(start, count);
+            int64:to = raw index_in(stop, count);
+            if (to <= from) { pass raw nothing(); }
+            pass raw part(s, raw char_offset(a, s, from), raw char_offset(a, s, to));
+        },
+        (Word.StrSub) {
+            // The older one: from a position counted from 1, and how many.
+            int64:count = raw char_count(a, s);
+            int64:start = relay next_known(a);
+            int64:length = count;
+            if (relay took(a, Tok.Comma)) { length = relay known_here(a); }
+            int64:from = raw index_in(is (start > 0i64) : start - 1i64 : start, count);
+            int64:to = raw index_in(is (length < 0i64) : from : from + length, count);
+            pass raw part(s, raw char_offset(a, s, from), raw char_offset(a, s, to));
+        },
+        (Word.StrChar, Word.CharSub) {
+            int64:i = relay next_known(a);
+            if (t.word == Word.CharSub && i > 0i64) { i = i - 1i64; }
+            pass relay char_entry(a, t, s, i);
+        },
+        (Word.StrRpl) {
+            Span:before = relay next_text(a);
+            Span:after = relay next_text(a);
+            if (before.len == 0i64) { pass s; }
+            int64:from = raw begin_text(a);
+            int64:i = 0i64;
+            while (i < s.len) decreases s.len - i {
+                int64:at = raw find_text(a, s, before, i, false);
+                if (at < 0i64) { at = s.len; }
+                drop add_span(a, raw part(s, i, at));
+                if (at < s.len) { drop add_span(a, after); }
+                i = at + before.len;
+            }
+            pass raw end_text(a, from);
+        },
+        (Word.StrFmt)   { pass relay formatted(a, t, s); },
+        (Word.ReadFile) {
+            int64:most = -1i64;
+            if (relay took(a, Tok.Comma)) { most = relay known_here(a); }
+            Span:file = relay load_file(a, s, t.loc);
+            pass is (most >= 0i64 && most < file.len) : raw part(file, 0i64, most) : file;
+        },
+        (*)             { pass s; }
+    }
+};
+
+// The `n`th piece of `s` that the character map sees as one.
+func:char_entry = Span(Asm->:a, Token:t, Span:s, int64:n) {
+    List<int64>:starts = raw list_init::<int64>(16i64);
+    int64:i = 0i64;
+    while (i < s.len) decreases s.len - i {
+        drop list_push(@starts, i);
+        Step:step = raw next_mapping(a, s, i);
+        i = i + step.len;
+    }
+    int64:count = starts.count;
+    drop list_push(@starts, s.len);
+    int64:k = is (n < 0i64) : n + count : n;
+    if (k < 0i64 || k >= count) {
+        relay warn_at(a, t.loc, `this string has only &{count} characters`);
+        pass raw nothing();
+    }
+    pass raw part(s, starts[k], starts[k + 1i64]);
+};
+
+func:reverse_char = Span(Asm->:a, Token:t) {
+    List<int64>:values = raw list_init::<int64>(4i64);
+    bool:more = true;
+    while (more) unbounded {                    // each turn takes a number
+        int64:v = relay known_here(a);
+        drop list_push(@values, v);
+        more = relay took(a, Tok.Comma);
+    }
+    int32:found = -1i32;
+    for (int64:i in 0i64...a.mappings.count) {
+        Mapping:m = a.mappings[i];
+        if (m.map == a.map && m.value_count == values.count) {
+            bool:equal = true;
+            for (int64:k in 0i64...values.count) {
+                if (a.map_values[m.first_value + k] != values[k]) { equal = false; }
+            }
+            if (equal) {
+                if (found >= 0i32) { relay refuse_at(a, t.loc, "more than one character stands for that"); }
+                found = i =>! int32;
+            }
+        }
+    }
+    if (found < 0i32) { relay refuse_at(a, t.loc, "no character stands for that"); }
+    pass a.mappings[found => int64].key;
+};
+
+// STRFMT: every `%...` in `s` is the format of the next argument.
+func:formatted = Span(Asm->:a, Token:t, Span:s) {
+    int64:from = raw begin_text(a);
+    int64:i = 0i64;
+    while (i < s.len) decreases s.len - i {
+        int64:c = a.pool[s.at + i] => int64;
+        i = i + 1i64;
+        if (c != PERCENT) { drop add_char(a, c); continue; }
+        if (i < s.len && a.pool[s.at + i] == 37u8) { drop add_char(a, PERCENT); i = i + 1i64; continue; }
+        // The format ends with its first letter, but for the `q` of a precision.
+        int64:stop = i;
+        while (stop < s.len && (!(raw is_letter(a.pool[s.at + stop] => int64)) || a.pool[s.at + stop] == 113u8)) decreases s.len - stop {
+            stop = stop + 1i64;
+        }
+        if (stop >= s.len) { relay refuse_at(a, t.loc, "this has a % with no format after it: write %% for a % itself"); }
+        Span:written = raw part(s, i, stop + 1i64);
+        i = stop + 1i64;
+        Format?:given = raw read_format(a, written);
+        if (given == NIL) { relay refuse_at(a, t.loc, `"%&{raw text_of(a, written)}" isn't a format`); }
+        Format:f = given ?? raw plain_format();
+        if (!(relay took(a, Tok.Comma))) { relay refuse_at(a, t.loc, "this has more formats than values after it"); }
+        Value:v = relay expression(a);
+        string:fault = raw format_fault(f, v.is_text);
+        if (fault.len > 0i64) { relay refuse_at(a, v.loc, fault); }
+        if (v.is_text) { drop add_formatted_text(a, f, v.text); }
+        else { relay add_number(a, f, relay must_know(a, v.num, v.loc), a.settings.precision); }
+    }
+    Token:next = relay look(a, false);
+    if (next.tok == Tok.Comma) { relay refuse_at(a, next.loc, "this has more values than formats before it"); }
+    pass raw end_text(a, from);
+};

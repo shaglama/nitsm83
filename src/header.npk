@@ -1,0 +1,105 @@
+// The cartridge's header, at 0104 to 014F of the ROM: what kind of cartridge it is, the
+// game's title, and two checksums over all of it.
+//
+// 0104 to 0133 is where a cartridge has Nintendo's logo. nitsm83 never writes it and
+// doesn't have it: those 48 bytes stay as the source left them. A Game Boy compares them
+// with its own copy and stops if they differ, so a ROM for the real one needs them from
+// somewhere else; an emulator that starts without the boot ROM doesn't look.
+
+mod:header;
+
+// What to write. -1 leaves a byte as the source has it, and so does an empty string.
+pub struct:Header = {
+    string:title;       // 0134, up to 16 characters
+    string:game_id;     // 013F, 4
+    int64:color;        // 0143: 80 for one that runs on both, C0 for the Color only
+    string:maker;       // 0144, 2
+    int64:super;        // 0146: 3 for the Super Game Boy
+    int64:cartridge;    // 0147
+    int64:ram;          // 0149
+    int64:region;       // 014A
+    int64:old_maker;    // 014B
+    int64:version;      // 014C
+};
+
+pub func:no_header = Header() never fails {
+    pass Header{
+        title: "", game_id: "", color: -1i64, maker: "", super: -1i64, cartridge: -1i64,
+        ram: -1i64, region: -1i64, old_maker: -1i64, version: -1i64
+    };
+};
+
+func:put_byte = NIL(List<uint8>->:rom, int64:at, int64:v) never fails {
+    if (v >= 0i64) { (<-rom)[at] = (v & 0FFhexi64) =>! uint8; }
+    pass NIL;
+};
+
+// `text` in `room` bytes, with zeros after it.
+func:write_text = NIL(List<uint8>->:rom, int64:at, int64:room, string:text) never fails {
+    if (text.len == 0i64) { pass NIL; }
+    for (int64:i in 0i64...room) {
+        int64:c = is (i < text.len) : text.ptr[i] => int64 : 0i64;
+        (<-rom)[at + i] = c =>! uint8;
+    }
+    pass NIL;
+};
+
+// How long a title can be, with what's beside it.
+pub func:title_room = int64(Header->:h) never fails {
+    if (h.game_id.len > 0i64) { pass 11i64; }
+    pass is (h.color >= 0i64) : 15i64 : 16i64;
+};
+
+pub func:write_header = NIL(List<uint8>->:rom, Header->:h) never fails
+    requires rom.count >= 8000hexi64 {
+    drop write_text(rom, 0134hexi64, raw title_room(h), h.title);
+    drop write_text(rom, 013Fhexi64, 4i64, h.game_id);
+    drop put_byte(rom, 0143hexi64, h.color);
+    drop write_text(rom, 0144hexi64, 2i64, h.maker);
+    drop put_byte(rom, 0146hexi64, h.super);
+    drop put_byte(rom, 0147hexi64, h.cartridge);
+    drop put_byte(rom, 0149hexi64, h.ram);
+    drop put_byte(rom, 014Ahexi64, h.region);
+    drop put_byte(rom, 014Bhexi64, h.old_maker);
+    drop put_byte(rom, 014Chexi64, h.version);
+    pass NIL;
+};
+
+// Makes the ROM's size one that a cartridge has, 32 KiB or a power of two times that,
+// and says which in the header.
+pub func:pad_rom = NIL(List<uint8>->:rom, int64:pad) never fails {
+    int64:size = 8000hexi64;
+    int64:code = 0i64;
+    while (size < rom.count) decreases rom.count - size { size = size * 2i64; code = code + 1i64; }
+    for (int64:i in rom.count...size) { drop list_push(rom, (pad & 0FFhexi64) =>! uint8); }
+    (<-rom)[0148hexi64] = (code & 0FFhexi64) =>! uint8;
+    pass NIL;
+};
+
+// 014D: what the Game Boy's boot ROM works out from 0134 to 014C, and has to find there.
+pub func:header_sum = int64(List<uint8>->:rom) never fails
+    requires rom.count >= 8000hexi64 {
+    int64:sum = 0i64;
+    for (int64:i in 0134hexi64..014Chexi64) { sum = (sum - ((<-rom)[i] => int64) - 1i64) & 0FFhexi64; }
+    pass sum;
+};
+
+// 014E and 014F: all the ROM's bytes added up, but for these two.
+pub func:global_sum = int64(List<uint8>->:rom) never fails
+    requires rom.count >= 8000hexi64 {
+    int64:sum = 0i64;
+    for (int64:i in 0i64...rom.count) {
+        if (i != 014Ehexi64 && i != 014Fhexi64) { sum = (sum + ((<-rom)[i] => int64)) & 0FFFFhexi64; }
+    }
+    pass sum;
+};
+
+pub func:write_sums = NIL(List<uint8>->:rom) never fails
+    requires rom.count >= 8000hexi64 {
+    int64:h = raw header_sum(rom);
+    (<-rom)[014Dhexi64] = (h & 0FFhexi64) =>! uint8;
+    int64:g = raw global_sum(rom);
+    (<-rom)[014Ehexi64] = ((g >> 8i64) & 0FFhexi64) =>! uint8;
+    (<-rom)[014Fhexi64] = (g & 0FFhexi64) =>! uint8;
+    pass NIL;
+};

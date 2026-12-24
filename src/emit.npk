@@ -1,0 +1,316 @@
+// Sections, and the bytes and labels that go in them.
+
+mod:emit;
+
+use "./arith.npk".*;
+use "./lexer.npk".{letter};
+use "./reader.npk".*;
+use "./regions.npk".*;
+use "./state.npk".*;
+use "./values.npk".*;
+
+// --- does a value fit? ---------------------------------------------------------------------
+
+pub fixed int64:FITS = 0i64;
+pub fixed int64:DOUBTFUL = 1i64;        // it's cut, with a warning
+pub fixed int64:WRONG = 2i64;
+
+// A distance between two addresses, the short way round: 0000 comes after FFFF.
+func:distance = int64(int64:v) pure never fails { pass ((v + 8000hexi64) & 0FFFFhexi64) - 8000hexi64; };
+
+func:within = int64(int64:v, int64:low, int64:high, int64:otherwise) pure never fails {
+    pass is (v >= low && v <= high) : FITS : otherwise;
+};
+
+pub func:fitness = int64(Fit:fit, int64:v) pure never fails {
+    pick (fit) {
+        (Fit.Byte)     { pass raw within(v, -256i64, 255i64, DOUBTFUL); },
+        (Fit.Word)     { pass raw within(v, -65536i64, 65535i64, DOUBTFUL); },
+        (Fit.Long)     { pass FITS; },
+        (Fit.Jump)     { pass raw within(raw distance(v), -128i64, 127i64, WRONG); },
+        (Fit.HighPage) { pass raw within(v, 0FF00hexi64, 0FFFFhexi64, WRONG); },
+        (Fit.Vector)   { pass is ((v & 38hexi64) == v) : FITS : WRONG; },
+        (Fit.Offset)   { pass raw within(v, -128i64, 127i64, DOUBTFUL); },
+        (Fit.Bit)      { pass raw within(v, 0i64, 7i64, WRONG); }
+    }
+};
+
+pub func:misfit = string(Fit:fit, int64:v) never fails {
+    pick (fit) {
+        (Fit.Byte)     { pass `&{v} doesn't fit in a byte, and its top bits are lost: LOW() or & $FF says that's meant`; },
+        (Fit.Word)     { pass `&{v} doesn't fit in 16 bits, and its top bits are lost`; },
+        (Fit.Long)     { pass ""; },
+        (Fit.Jump)     { pass `this is &{raw distance(v)} bytes away, and JR reaches from -128 to 127: use JP`; },
+        (Fit.HighPage) { pass `LDH reaches from $FF00 to $FFFF, and this is &{raw hex(v)}`; },
+        (Fit.Vector)   { pass `RST goes to 0, 8, $10, $18, $20, $28, $30 or $38, and this is &{raw hex(v)}: use CALL`; },
+        (Fit.Offset)   { pass `&{v} doesn't fit: what's added to SP goes from -128 to 127`; },
+        (Fit.Bit)      { pass `a byte's bits go from 0 to 7, and this is &{v}`; }
+    }
+};
+
+pub func:hex = string(int64:v) never fails {
+    int64:left = raw unsigned(v);
+    string:s = "";
+    int64:i = 0i64;
+    while (left > 0i64 || i < 4i64) decreases 16i64 - i {
+        int64:d = left & 15i64;
+        s = raw letter(is (d < 10i64) : 48i64 + d : 55i64 + d) + s;
+        left = left >> 4i64;
+        i = i + 1i64;
+    }
+    pass "$" + s;
+};
+
+// How many bytes the value takes. A Vector and a Bit are part of the opcode.
+pub func:fit_size = int64(Fit:fit) pure never fails {
+    pick (fit) {
+        (Fit.Word) { pass 2i64; },
+        (Fit.Long) { pass 4i64; },
+        (Fit.Byte, Fit.Jump, Fit.HighPage, Fit.Vector, Fit.Offset, Fit.Bit) { pass 1i64; }
+    }
+};
+
+// Byte `i` of the value, over what's there.
+pub func:fitted = uint8(Fit:fit, int64:v, int64:i, uint8:there) pure never fails {
+    pick (fit) {
+        (Fit.Vector) { pass there | ((v & 38hexi64) =>! uint8); },
+        (Fit.Bit)    { pass there | (((v & 7i64) * 8i64) =>! uint8); },
+        (Fit.Byte, Fit.Word, Fit.Long, Fit.Jump, Fit.HighPage, Fit.Offset) {
+            pass ((v >> ((i & 3i64) * 8i64)) & 0FFhexi64) =>! uint8;
+        }
+    }
+};
+
+// --- bytes --------------------------------------------------------------------------------------
+
+func:need_section = NIL(Asm->:a) {
+    if (a.place.section < 0i32) { relay refuse(a, "this has to be in a SECTION, and none has begun"); }
+    pass NIL;
+};
+
+func:grow = NIL(int64:end_at, Section->:s) never fails {
+    if (end_at > s.size) { s.size = end_at; }
+    pass NIL;
+};
+
+func:advance = NIL(Asm->:a, int64:n) never fails {
+    int64:s = a.place.section => int64;
+    a.place.at = a.place.at + n;
+    drop grow(a.place.at, @a.sections[s]);
+    if (a.place.load >= 0i32) {
+        int64:l = a.place.load => int64;
+        a.place.load_at = a.place.load_at + n;
+        drop grow(a.place.load_at, @a.sections[l]);
+    }
+    pass NIL;
+};
+
+pub func:in_rom = bool(Asm->:a) {
+    relay need_section(a);
+    Area:r = raw area(a, a.sections[a.place.section => int64].region);
+    pass r.in_rom;
+};
+
+pub func:need_rom = NIL(Asm->:a) {
+    if (!(relay in_rom(a))) {
+        string:name = raw region_name(a.sections[a.place.section => int64].region);
+        relay refuse(a, `there's nothing to fill &{name} with when the Game Boy starts: only ROM has code and data in it`);
+    }
+    pass NIL;
+};
+
+// A byte, once `need_rom` has been asked.
+pub func:put = NIL(Asm->:a, int64:v) {
+    int64:s = a.place.section => int64;
+    if (a.sections[s].data.count >= 800000hexi64) { relay refuse(a, "this section is larger than any cartridge"); }
+    drop list_push(@a.sections[s].data, (v & 0FFhexi64) =>! uint8);
+    drop advance(a, 1i64);
+    pass NIL;
+};
+
+// `n` bytes of nothing in particular.
+pub func:reserve = NIL(Asm->:a, int64:n) {
+    relay need_section(a);
+    if (n < 0i64) { relay refuse(a, `space can't be &{n} bytes long`); }
+    if (n > 800000hexi64) { relay refuse(a, `&{n} bytes are more than any cartridge has`); }
+    if (relay in_rom(a)) {
+        for (int64:i in 0i64...n) { relay put(a, a.settings.pad); }
+        pass NIL;
+    }
+    drop advance(a, n);
+    pass NIL;
+};
+
+// A value now if it's known, and otherwise later, once `need_rom` has been asked. A Vector
+// and a Bit go in the byte before.
+pub func:put_value = NIL(Asm->:a, Num:n, Fit:fit, Loc:loc) {
+    int64:s = a.place.section => int64;
+    int64:size = raw fit_size(fit);
+    bool:inside = fit == Fit.Vector || fit == Fit.Bit;
+    int64:at = is (inside) : a.place.at - 1i64 : a.place.at;
+    if (n.known) {
+        int64:how = raw fitness(fit, n.value);
+        if (how == WRONG) { relay error_at(a, loc, raw misfit(fit, n.value)); }
+        if (how == DOUBTFUL) { relay warn_at(a, loc, raw misfit(fit, n.value)); }
+    } else { drop list_push(@a.patches, Patch{ section: a.place.section, at: at, fit: fit, node: n.node, loc: loc }); }
+    if (inside) {
+        if (n.known) { a.sections[s].data[at] = raw fitted(fit, n.value, 0i64, a.sections[s].data[at]); }
+        pass NIL;
+    }
+    for (int64:i in 0i64...size) { relay put(a, is (n.known) : (raw fitted(fit, n.value, i, 0u8)) => int64 : 0i64); }
+    pass NIL;
+};
+
+// --- labels --------------------------------------------------------------------------------------
+
+func:where_defined = string(Asm->:a, Symbol:s) never fails {
+    if (s.loc.trace < 0i32) { pass "on the command line"; }
+    pass `at &{raw text_of(a, a.traces[s.loc.trace => int64].file)}:&{s.loc.line}`;
+};
+
+pub func:already = NIL(Asm->:a, Loc:loc, Symbol:s) {
+    pass relay refuse_at(a, loc, `"&{raw text_of(a, s.name)}" is already defined, &{raw where_defined(a, s)}`);
+};
+
+pub func:place_label = NIL(Asm->:a, int32:index, Loc:loc) {
+    int64:i = index => int64;
+    a.symbols[i].what = What.Label;
+    a.symbols[i].section = is (a.place.load >= 0i32) : a.place.load : a.place.section;
+    a.symbols[i].value = is (a.place.load >= 0i32) : a.place.load_at : a.place.at;
+    a.symbols[i].loc = loc;
+    pass NIL;
+};
+
+pub func:define_label = NIL(Asm->:a, Span:written, bool:exported, Loc:loc) {
+    if (a.place.section < 0i32) { relay refuse_at(a, loc, "a label has to be in a SECTION, and none has begun"); }
+    Span:name = relay full_name(a, written);
+    int64:dots = 0i64;
+    for (int64:i in 0i64...name.len) { if (a.pool[name.at + i] == 46u8) { dots = dots + 1i64; } }
+    if (dots > 1i64 || a.pool[name.at + name.len - 1i64] == 46u8) {
+        relay refuse_at(a, loc, `"&{raw text_of(a, name)}" can't be a label's name: it has one dot at most, with something after it`);
+    }
+    int32:index = raw symbol_for(a, name);
+    Symbol:s = a.symbols[index => int64];
+    if (s.what != What.Unknown) { relay already(a, loc, s); }
+    relay place_label(a, index, loc);
+    if (exported) { a.symbols[index => int64].exported = true; }
+    if (dots == 0i64) { a.place.scope = index; a.place.local = -1i32; }
+    else { a.place.local = index; }
+    pass NIL;
+};
+
+// --- sections --------------------------------------------------------------------------------------
+
+// Where a section, or a piece of one, has to go.
+pub struct:Wanted = {
+    int64:org;          // or -1, as the next two
+    int64:bank;
+    int64:align;        // 0 for none
+    int64:align_to;
+};
+
+// Holds section `s` to what's wanted of the address `at` bytes into it.
+pub func:constrain = NIL(Asm->:a, int32:section, Wanted:w, int64:at, Loc:loc) {
+    int64:s = section => int64;
+    Area:r = raw area(a, a.sections[s].region);
+    string:name = raw text_of(a, a.sections[s].name);
+    if (w.bank >= 0i64) {
+        if (w.bank < r.first_bank || w.bank > r.last_bank) {
+            relay refuse_at(a, loc, `&{raw region_name(a.sections[s].region)} has no bank &{w.bank}`);
+        }
+        if (a.sections[s].bank >= 0i64 && a.sections[s].bank != w.bank) {
+            relay refuse_at(a, loc, `the section "&{name}" is in bank &{a.sections[s].bank} already`);
+        }
+        a.sections[s].bank = w.bank;
+    }
+    if (w.org >= 0i64) {
+        if (w.org < r.start || w.org > r.start + r.size) {
+            relay refuse_at(a, loc, `&{raw region_name(a.sections[s].region)} goes from &{raw hex(r.start)} to &{raw hex(r.start + r.size - 1i64)}, and &{raw hex(w.org)} isn't in it`);
+        }
+        int64:org = w.org - at;
+        if (a.sections[s].org >= 0i64 && a.sections[s].org != org) {
+            relay refuse_at(a, loc, `the section "&{name}" is at &{raw hex(a.sections[s].org)} already`);
+        }
+        a.sections[s].org = org;
+    }
+    if (w.align > 0i64) {
+        int64:mask = (1i64 << (w.align & 31i64)) - 1i64;
+        int64:to = (w.align_to - at) & mask;
+        int64:shared = is (w.align < a.sections[s].align) : w.align : a.sections[s].align;
+        int64:shared_mask = (1i64 << (shared & 31i64)) - 1i64;
+        if ((a.sections[s].align_to & shared_mask) != (to & shared_mask)) {
+            relay refuse_at(a, loc, `the section "&{name}" is aligned another way already`);
+        }
+        if (w.align > a.sections[s].align) { a.sections[s].align = w.align; a.sections[s].align_to = to; }
+    }
+    if (a.sections[s].org >= 0i64 && a.sections[s].align > 0i64) {
+        int64:mask = (1i64 << (a.sections[s].align & 31i64)) - 1i64;
+        if ((a.sections[s].org & mask) != a.sections[s].align_to) {
+            relay refuse_at(a, loc, `the section "&{name}" is at &{raw hex(a.sections[s].org)}, and that isn't aligned as this asks`);
+        }
+    }
+    pass NIL;
+};
+
+// The section with this name, new or begun before, and where in it the next byte goes.
+pub struct:Opened = { int32:section; int64:at; };
+
+pub func:open_section = Opened(Asm->:a, Span:name, Region:region, Style:style, Wanted:w, bool:loaded, Loc:loc) {
+    int32:there = raw find_section(a, name);
+    if (there >= 0i32) {
+        int64:s = there => int64;
+        string:shown_name = raw text_of(a, name);
+        if (a.sections[s].style != style || style == Style.Plain) {
+            relay refuse_at(a, loc, `there's a section "&{shown_name}" already&{raw section_loc(a, there)}: only a FRAGMENT or a UNION can be gone on with, and each part has to say it's one`);
+        }
+        if (a.sections[s].region != region) {
+            relay refuse_at(a, loc, `the section "&{shown_name}" is in &{raw region_name(a.sections[s].region)}`);
+        }
+        int64:at = is (style == Style.Fragment) : a.sections[s].size : 0i64;
+        relay constrain(a, there, w, at, loc);
+        pass Opened{ section: there, at: at };
+    }
+    int32:index = a.sections.count =>! int32;
+    drop list_push(@a.sections, Section{
+        name: name, region: region, style: style, org: -1i64, bank: -1i64, align: 0i64, align_to: 0i64, size: 0i64,
+        data: raw list_init::<uint8>(16i64), loaded: loaded, floated: false, finished: false, loc: loc, from_file: a.file_number
+    });
+    relay constrain(a, index, w, 0i64, loc);
+    pass Opened{ section: index, at: 0i64 };
+};
+
+func:section_loc = string(Asm->:a, int32:section) never fails {
+    Loc:l = a.sections[section => int64].loc;
+    if (l.trace < 0i32) { pass ""; }
+    pass `, at &{raw text_of(a, a.traces[l.trace => int64].file)}:&{l.line}`;
+};
+
+pub func:end_load = NIL(Asm->:a) never fails {
+    if (a.place.load < 0i32) { pass NIL; }
+    int64:l = a.place.load => int64;
+    if (a.sections[l].style == Style.Plain) { a.sections[l].finished = true; }
+    a.place.load = -1i32;
+    a.place.load_at = 0i64;
+    a.place.scope = a.place.outer_scope;
+    a.place.local = a.place.outer_local;
+    pass NIL;
+};
+
+// Ends what's being written, for another section or none.
+pub func:end_section = NIL(Asm->:a) {
+    if (a.overlaps.count > a.place.unions) {
+        relay error_at(a, a.overlaps[a.overlaps.count - 1i64].loc, "this UNION has no ENDU");
+        drop list_truncate(@a.overlaps, a.place.unions);
+    }
+    drop end_load(a);
+    if (a.place.section >= 0i32) {
+        int64:s = a.place.section => int64;
+        bool:kept = false;
+        for (int64:i in 0i64...a.places.count) { if (a.places[i].section == a.place.section) { kept = true; } }
+        if (a.sections[s].style == Style.Plain && !kept) { a.sections[s].finished = true; }
+    }
+    int64:unions = a.place.unions;
+    a.place = raw no_place();
+    a.place.unions = unions;
+    pass NIL;
+};

@@ -1,0 +1,582 @@
+// What's assembled more than once, or not at all: IF, REPT, FOR, macros and INCLUDE.
+//
+// The lines of a macro, of a loop and of a branch that isn't taken are passed over
+// without reading what's in them, but for the first word of each. So nothing in them
+// is expanded and no mistake in them is found until they're used. Comments and strings
+// are still seen for what they are, so that an ENDC in one of them isn't taken for one.
+//
+// Everything here that moves to other lines first goes to the end of its own, and
+// answers `true` so that nobody looks for the end of it again.
+
+mod:blocks;
+
+use "./chars.npk".*;
+use "./emit.npk".{already};
+use "./expr.npk".*;
+use "./files.npk".*;
+use "./format.npk".*;
+use "./lexer.npk".*;
+use "./names.npk".*;
+use "./reader.npk".*;
+use "./state.npk".*;
+use "./words.npk".*;
+
+// --- the end of a line ------------------------------------------------------------------------
+
+pub func:want_end = NIL(Asm->:a) {
+    Token:t = relay look(a, false);
+    if (t.tok != Tok.End) { relay refuse_at(a, t.loc, `this line should end here, and goes on with &{raw shown(a, t)}`); }
+    pass NIL;
+};
+
+// Past what's left of the line, whatever it is.
+pub func:leave_line = NIL(Asm->:a) {
+    a.peeked = false;
+    a.expanding = false;
+    int64:c = relay peek(a);
+    while (!(raw ends_line(c))) unbounded {     // to the end of the line at most
+        drop skip(a);
+        c = relay peek(a);
+    }
+    if (c == RETURN) { drop skip(a); c = relay peek(a); }
+    if (c == NEWLINE) { drop skip(a); }
+    a.expanding = true;
+    pass NIL;
+};
+
+func:next_line = NIL(Asm->:a) {
+    relay want_end(a);
+    pass relay leave_line(a);
+};
+
+// --- passing lines over ---------------------------------------------------------------------------
+
+func:char_at = int64(Asm->:a, int64:at) never fails {
+    pass is (at < a.top.end_at) : a.pool[at] => int64 : NONE;
+};
+
+func:line_begins = NIL(Asm->:a, int64:at) never fails {
+    if (a.top.kind == Kind.Paste) { pass NIL; }
+    a.top.line = a.top.line + 1i64;
+    a.top.line_at = at;
+    pass NIL;
+};
+
+// The first place after the /* at `from` that isn't in the comment.
+func:past_comment = int64(Asm->:a, int64:from) never fails {
+    int64:p = from + 2i64;
+    while (p < a.top.end_at) decreases a.top.end_at - p {
+        if (raw char_at(a, p) == STAR && raw char_at(a, p + 1i64) == SLASH) { pass p + 2i64; }
+        p = p + 1i64;
+        if (raw char_at(a, p - 1i64) == NEWLINE) { drop line_begins(a, p); }
+    }
+    pass p;
+};
+
+// The first place after the string whose opening quote is at `from`. A quote that isn't
+// closed on its line isn't a string: this can be any text at all.
+func:past_string = int64(Asm->:a, int64:from, bool:raw_text) never fails {
+    int64:quote = raw char_at(a, from);
+    bool:triple = quote == QUOTE && raw char_at(a, from + 1i64) == QUOTE && raw char_at(a, from + 2i64) == QUOTE;
+    int64:line = a.top.line;
+    int64:line_at = a.top.line_at;
+    int64:p = is (triple) : from + 3i64 : from + 1i64;
+    while (p < a.top.end_at) decreases a.top.end_at - p {
+        int64:c = raw char_at(a, p);
+        if (c == NEWLINE && !triple) { pass from + 1i64; }
+        if (c == quote) {
+            if (!triple) { pass p + 1i64; }
+            if (raw char_at(a, p + 1i64) == QUOTE && raw char_at(a, p + 2i64) == QUOTE) { pass p + 3i64; }
+        }
+        bool:pair = c == BACKSLASH && !raw_text && raw char_at(a, p + 1i64) != NEWLINE && p + 1i64 < a.top.end_at;
+        p = is (pair) : p + 2i64 : p + 1i64;
+        if (c == NEWLINE) { drop line_begins(a, p); }
+    }
+    a.top.line = line;
+    a.top.line_at = line_at;
+    pass from + 1i64;
+};
+
+// Whether the \ at `at` is the last thing on its line, but for blanks and a comment.
+func:goes_on = bool(Asm->:a, int64:at) never fails {
+    for (int64:i in at + 1i64...a.top.end_at) {
+        int64:c = a.pool[i] => int64;
+        if (c == NEWLINE || c == SEMICOLON) { pass true; }
+        if (!(raw is_blank(c)) && c != RETURN) { pass false; }
+    }
+    pass false;
+};
+
+// Moves the topmost piece of text to its next line.
+func:pass_line = NIL(Asm->:a) never fails {
+    int64:p = a.top.pos;
+    bool:more = false;                          // the line ends in a `\`
+    bool:comment = false;
+    while (p < a.top.end_at) decreases a.top.end_at - p {
+        int64:c = a.pool[p] => int64;
+        if (c == NEWLINE) {
+            p = p + 1i64;
+            drop line_begins(a, p);
+            if (!more) { a.top.pos = p; pass NIL; }
+            more = false;
+            comment = false;
+        }
+        else if (comment) { p = p + 1i64; }
+        else if (c == SEMICOLON) { comment = true; p = p + 1i64; }
+        else if (c == SLASH && raw char_at(a, p + 1i64) == STAR) { p = raw past_comment(a, p); }
+        else if (c == HASH && raw char_at(a, p + 1i64) == QUOTE) { p = raw past_string(a, p + 1i64, true); }
+        else if (c == QUOTE || c == APOSTROPHE) { p = raw past_string(a, p, false); }
+        else if (c == BACKSLASH) {
+            if (raw goes_on(a, p)) { more = true; p = p + 1i64; }
+            else { p = is (p + 2i64 < a.top.end_at) : p + 2i64 : a.top.end_at; }
+        }
+        else { p = p + 1i64; }
+    }
+    a.top.pos = p;
+    pass NIL;
+};
+
+struct:First = { Word:word; int64:past; };
+
+// The first word of the line, if it's a reserved one, and where it ends.
+func:first_word = First(Asm->:a) never fails {
+    int64:p = a.top.pos;
+    while (p < a.top.end_at) decreases a.top.end_at - p {
+        int64:c = a.pool[p] => int64;
+        if (raw is_blank(c)) { p = p + 1i64; }
+        else if (c == SLASH && raw char_at(a, p + 1i64) == STAR) { p = raw past_comment(a, p); }
+        else { break; }
+    }
+    int64:from = p;
+    while (p < a.top.end_at && raw in_name(a.pool[p] => int64)) decreases a.top.end_at - p { p = p + 1i64; }
+    if (raw char_at(a, p) == COLON) { pass First{ word: Word.Nothing, past: p }; }
+    pass First{ word: raw word_of(a, Span{ at: from, len: p - from }), past: p };
+};
+
+// Drops the pasted text that has been read to its end.
+func:drop_finished = NIL(Asm->:a) never fails {
+    while (a.top.kind == Kind.Paste && a.top.pos >= a.top.end_at) decreases a.below.count { drop pop_frame(a); }
+    pass NIL;
+};
+
+// The lines up to the one that begins with `last`, and past that word. One inside
+// another is counted when they can be.
+struct:Body = { Span:text; int64:line; };
+
+func:body = Body(Asm->:a, Word:last, Loc:loc) {
+    drop drop_finished(a);
+    int64:from = a.top.pos;
+    int64:line = a.top.line;
+    int64:depth = 0i64;
+    while (a.top.pos < a.top.end_at) decreases a.top.end_at - a.top.pos {
+        int64:at = a.top.pos;
+        First:f = raw first_word(a);
+        if (last == Word.EndR && (f.word == Word.Rept || f.word == Word.For)) { depth = depth + 1i64; }
+        if (f.word == last) {
+            if (depth == 0i64) {
+                a.top.pos = f.past;
+                pass Body{ text: Span{ at: from, len: at - from }, line: line };
+            }
+            depth = depth - 1i64;
+        }
+        drop pass_line(a);
+    }
+    relay refuse_at(a, loc, is (last == Word.EndM) : "this macro has no ENDM" : "this loop has no ENDR");
+    fail GaveUp;
+};
+
+// --- IF ----------------------------------------------------------------------------------------------
+
+// To the ELIF, ELSE or ENDC that ends this branch.
+func:pass_branch = NIL(Asm->:a) never fails {
+    int64:depth = 0i64;
+    drop drop_finished(a);
+    while (a.top.pos < a.top.end_at) unbounded {        // to the end of the file at most
+        First:f = raw first_word(a);
+        pick (f.word) {
+            (Word.If) { depth = depth + 1i64; },
+            (Word.EndC) {
+                if (depth == 0i64) { pass NIL; }
+                depth = depth - 1i64;
+            },
+            (Word.ElIf, Word.Else) { if (depth == 0i64) { pass NIL; } },
+            (*) { }
+        }
+        drop pass_line(a);
+        drop drop_finished(a);
+    }
+    pass NIL;
+};
+
+// The condition. One that's wrong has been reported, and isn't met.
+func:met = bool(Asm->:a) {
+    Result<int64>:v = known_here(a);
+    if (v.is_error) {
+        if (a.errors >= a.most_errors) { fail GaveUp; }
+        pass false;
+    }
+    int64:n = v.value;
+    relay want_end(a);
+    pass n != 0i64;
+};
+
+pub func:begin_if = bool(Asm->:a, Loc:loc) {
+    bool:yes = relay met(a);
+    relay leave_line(a);
+    drop list_push(@a.conds, Cond{ taken: yes, loc: loc });
+    if (!yes) { drop pass_branch(a); }
+    pass true;
+};
+
+func:in_if = NIL(Asm->:a, string:word) {
+    if (a.conds.count <= a.top.conds) { relay refuse(a, `no IF is waiting for this &{word}`); }
+    pass NIL;
+};
+
+pub func:else_if = bool(Asm->:a) {
+    relay in_if(a, "ELIF");
+    int64:c = a.conds.count - 1i64;
+    bool:yes = false;
+    if (!a.conds[c].taken) { yes = relay met(a); }
+    relay leave_line(a);
+    if (yes) { a.conds[c].taken = true; }
+    else { drop pass_branch(a); }
+    pass true;
+};
+
+pub func:otherwise = bool(Asm->:a) {
+    relay in_if(a, "ELSE");
+    int64:c = a.conds.count - 1i64;
+    relay next_line(a);
+    if (a.conds[c].taken) { drop pass_branch(a); }
+    a.conds[c].taken = true;
+    pass true;
+};
+
+pub func:end_if = NIL(Asm->:a) {
+    relay in_if(a, "ENDC");
+    discard(raw list_pop(@a.conds));
+    pass NIL;
+};
+
+// --- going into something ---------------------------------------------------------------------------------
+
+func:trace = int32(Asm->:a, Kind:kind, Span:file, Span:name, int64:turn, Loc:from, bool:quiet) never fails {
+    drop list_push(@a.traces, Trace{
+        kind: kind, file: file, name: name, turn: turn, up: from.trace, up_line: from.line, quiet: quiet
+    });
+    pass (a.traces.count - 1i64) =>! int32;
+};
+
+func:file_of = Span(Asm->:a, int32:trace) never fails {
+    if (trace < 0i32) { pass raw nothing(); }
+    pass a.traces[trace => int64].file;
+};
+
+func:frame = Frame(Asm->:a, Kind:kind, Span:text, int64:line, int32:trace) never fails {
+    Frame:f = raw no_frame();
+    f.kind = kind;
+    f.start = text.at;
+    f.pos = text.at;
+    f.end_at = text.at + text.len;
+    f.line = line;
+    f.line_at = text.at;
+    f.trace = trace;
+    f.conds = a.conds.count;
+    // What's in it can use the arguments of the macro around it, if there's one.
+    f.call = a.top.call;
+    f.tag = a.top.tag;
+    pass f;
+};
+
+func:new_tag = int64(Asm->:a) never fails {
+    drop list_push(@a.tags, 0i64);
+    pass a.tags.count - 1i64;
+};
+
+// `?` right after a word keeps what it begins out of the messages.
+func:hushed = bool(Asm->:a) {
+    if (relay peek(a) != QUESTION) { pass false; }
+    drop skip(a);
+    pass true;
+};
+
+// --- files ------------------------------------------------------------------------------------------------------
+
+pub func:begin_file = NIL(Asm->:a, Span:path, Span:content) never fails {
+    int32:t = raw trace(a, Kind.File, path, path, 0i64, raw no_loc(), false);
+    a.top = raw frame(a, Kind.File, content, 1i64, t);
+    a.top.call = -1i32;
+    a.top.tag = -1i64;
+    pass NIL;
+};
+
+// A file to read before the one that's about to be.
+pub func:include_before = NIL(Asm->:a, Span:name) {
+    Found:f = relay find_file(a, name, raw no_loc());
+    int32:t = raw trace(a, Kind.File, f.path, f.path, 0i64, raw no_loc(), false);
+    pass relay push_frame(a, raw frame(a, Kind.File, f.content, 1i64, t));
+};
+
+pub func:include = bool(Asm->:a, Loc:loc) {
+    bool:quiet = relay hushed(a);
+    Loc:at = a.here;
+    Span:name = relay text_here(a);
+    relay want_end(a);
+    Found:f = relay find_file(a, name, at);
+    relay leave_line(a);
+    int32:t = raw trace(a, Kind.File, f.path, f.path, 0i64, loc, quiet);
+    relay push_frame(a, raw frame(a, Kind.File, f.content, 1i64, t));
+    pass true;
+};
+
+// --- loops ----------------------------------------------------------------------------------------------------------
+
+pub func:repeat = bool(Asm->:a, Loc:loc) {
+    bool:quiet = relay hushed(a);
+    int64:turns = relay known_here(a);
+    relay next_line(a);
+    Body:b = relay body(a, Word.EndR, loc);
+    relay next_line(a);
+    if (turns < 0i64) { relay refuse_at(a, loc, `a loop can't have &{turns} turns`); }
+    pass relay run_loop(a, b, turns, -1i32, 0i64, 0i64, loc, quiet);
+};
+
+pub func:for_each = bool(Asm->:a, Loc:loc) {
+    bool:quiet = relay hushed(a);
+    Token:name = relay plain_name(a, "a variable");
+    relay expect(a, Tok.Comma, "a comma");
+    int64:start = 0i64;
+    int64:stop = relay known_here(a);
+    int64:step = 1i64;
+    if (relay took(a, Tok.Comma)) {
+        start = stop;
+        stop = relay known_here(a);
+        if (relay took(a, Tok.Comma)) { step = relay known_here(a); }
+    }
+    relay next_line(a);
+    Body:b = relay body(a, Word.EndR, loc);
+    relay next_line(a);
+    if (step == 0i64) { relay refuse_at(a, loc, "a FOR that steps by 0 never ends"); }
+    if (raw is_built_in(a, name.text)) { relay refuse_at(a, name.loc, "that symbol is built in, and can't be a FOR's variable"); }
+    int32:index = raw symbol_for(a, name.text);
+    What:what = a.symbols[index => int64].what;
+    if (what != What.Unknown && what != What.Variable) {
+        relay refuse_at(a, name.loc, `"&{raw text_of(a, name.text)}" is defined already, and isn't a variable`);
+    }
+    int64:way = is (step > 0i64) : stop - start : start - stop;
+    int64:by = is (step > 0i64) : step : -step;
+    int64:turns = is (way > 0i64) : (way + by - 1i64) / by : 0i64;
+    if (way < 0i64) { relay warn_at(a, loc, `this FOR has no turns: from &{start} it can't come to &{stop} by &{step}`); }
+    pass relay run_loop(a, b, turns, index, start, step, loc, quiet);
+};
+
+func:run_loop = bool(Asm->:a, Body:b, int64:turns, int32:counter, int64:start, int64:step, Loc:loc, bool:quiet) {
+    Frame:f = raw frame(a, Kind.Loop, b.text, b.line, loc.trace);
+    f.first_line = b.line;
+    f.turns_left = turns;
+    f.counter = counter;
+    f.next = start;
+    f.step = step;
+    f.trace = raw trace(a, Kind.Loop, raw file_of(a, loc.trace), raw nothing(), 0i64, loc, quiet);
+    relay push_frame(a, f);
+    drop next_turn(a);
+    pass true;
+};
+
+// Starts the loop's next turn, or leaves it.
+func:next_turn = NIL(Asm->:a) never fails {
+    if (a.top.counter >= 0i32) {
+        drop set_variable(a, a.top.counter, a.top.next, a.here);
+        a.top.next = a.top.next + a.top.step;
+    }
+    if (a.top.turns_left <= 0i64) { drop pop_frame(a); pass NIL; }
+    a.top.turns_left = a.top.turns_left - 1i64;
+    Trace:t = a.traces[a.top.trace => int64];
+    t.turn = t.turn + 1i64;
+    drop list_push(@a.traces, t);
+    a.top.trace = (a.traces.count - 1i64) =>! int32;
+    a.top.pos = a.top.start;
+    a.top.line = a.top.first_line;
+    a.top.line_at = a.top.start;
+    a.top.tag = raw new_tag(a);
+    pass NIL;
+};
+
+pub func:leave_loop = bool(Asm->:a) {
+    int64:depth = a.below.count;
+    Kind:kind = a.top.kind;
+    while (kind == Kind.Paste && depth > 0i64) decreases depth {
+        depth = depth - 1i64;
+        kind = a.below[depth].kind;
+    }
+    if (kind != Kind.Loop) { relay refuse(a, "BREAK only means something in a loop"); }
+    relay next_line(a);
+    while (a.top.kind == Kind.Paste) decreases a.below.count { drop pop_frame(a); }
+    drop list_truncate(@a.conds, a.top.conds);
+    drop pop_frame(a);
+    pass true;
+};
+
+// At the end of a file, a macro or a loop's body. False at the end of everything.
+pub func:end_frame = bool(Asm->:a) {
+    if (a.conds.count > a.top.conds) {
+        Loc:loc = a.conds[a.conds.count - 1i64].loc;
+        drop list_truncate(@a.conds, a.top.conds);
+        relay error_at(a, loc, "this IF has no ENDC");
+    }
+    if (a.top.kind == Kind.Loop) { drop next_turn(a); pass true; }
+    if (a.below.count == 0i64) { pass false; }
+    drop pop_frame(a);
+    pass true;
+};
+
+// --- macros ------------------------------------------------------------------------------------------------------------
+
+pub func:define_macro = bool(Asm->:a, Loc:loc) {
+    bool:quiet = relay hushed(a);
+    Token:name = relay plain_name(a, "a macro");
+    relay next_line(a);
+    Body:b = relay body(a, Word.EndM, loc);
+    relay next_line(a);
+    if (raw is_built_in(a, name.text)) { relay refuse_at(a, name.loc, "that symbol is built in, and can't be a macro"); }
+    int64:i = (raw symbol_for(a, name.text)) => int64;
+    if (a.symbols[i].what != What.Unknown) { relay already(a, name.loc, a.symbols[i]); }
+    a.symbols[i].what = What.Macro;
+    a.symbols[i].text = b.text;
+    a.symbols[i].first_line = b.line;
+    a.symbols[i].loc = loc;
+    a.symbols[i].quiet = quiet;
+    pass true;
+};
+
+// Copies a string into the argument as it's written, quotes and all. What's expanded in
+// it is escaped, so that it's the same text when the argument is read as a string.
+func:string_arg = NIL(Asm->:a, bool:raw_text) {
+    a.expanding = false;
+    int64:quote = relay peek(a);
+    drop add_char(a, quote);
+    drop skip(a);
+    bool:triple = false;
+    if (quote == QUOTE && relay peek(a) == QUOTE) {
+        drop add_char(a, quote);
+        drop skip(a);
+        if (relay peek(a) != QUOTE) { a.expanding = true; pass NIL; }
+        drop add_char(a, quote);
+        drop skip(a);
+        triple = true;
+    }
+    int64:closing = 0i64;
+    while (true) unbounded {                    // to the end of the file at most
+        int64:c = relay peek(a);
+        if (c == NONE || (raw ends_line(c) && !triple)) { relay refuse(a, "this has no closing quote"); }
+        if (c == BACKSLASH && !raw_text) {
+            Span?:arg = relay take_arg(a);
+            if (arg != NIL) { drop add_escaped_span(a, arg ?? raw nothing()); continue; }
+            drop add_char(a, c);
+            drop skip(a);
+            c = relay peek(a);
+            if (raw ends_line(c)) { continue; }
+        } else if (c == OPEN_BRACE && !raw_text) {
+            drop skip(a);
+            Span:s = relay interpolation(a);
+            drop add_escaped_span(a, s);
+            continue;
+        } else if (c == quote) {
+            closing = closing + 1i64;
+            drop add_char(a, c);
+            drop skip(a);
+            if (!triple || closing == 3i64) { break; }
+            continue;
+        }
+        closing = 0i64;
+        drop add_char(a, c);
+        drop skip(a);
+    }
+    a.expanding = true;
+    pass NIL;
+};
+
+// What a `\` makes in an argument, outside of a string.
+func:escaped_arg = NIL(Asm->:a) {
+    a.expanding = false;                        // `\\1` isn't an argument
+    drop skip(a);
+    int64:c = relay peek(a);
+    int64:made = pick (c) {
+        (COMMA, OPEN, CLOSE, BACKSLASH, QUOTE, APOSTROPHE, OPEN_BRACE, CLOSE_BRACE, SEMICOLON) { give c; },
+        (110i64) { give NEWLINE; }, (114i64) { give RETURN; }, (116i64) { give TAB; }, (ZERO) { give 0i64; },
+        (*) { give NONE; }
+    };
+    if (made != NONE) { drop add_char(a, made); drop skip(a); }
+    else if (!(relay continues(a))) { relay refuse(a, `there is no \\&{raw letter(c)} in a macro's argument`); }
+    a.expanding = true;
+    pass NIL;
+};
+
+// The arguments on what's left of the line, onto the end of `args`.
+func:read_args = NIL(Asm->:a) {
+    bool:last = false;
+    while (!last) unbounded {                   // to the end of the line at most
+        int64:from = raw begin_text(a);
+        int64:solid = from;                     // where its last character that isn't blank ends
+        int64:deep = 0i64;
+        while (true) unbounded {                // as above
+            drop mark(a);
+            int64:c = relay peek(a);
+            if (raw ends_line(c) || c == SEMICOLON) { last = true; break; }
+            if (raw is_blank(c) && a.scratch.count == from) { drop skip(a); continue; }
+            if (c == COMMA && deep == 0i64) { drop skip(a); break; }
+            if (c == QUOTE || c == APOSTROPHE) { relay string_arg(a, false); solid = a.scratch.count; continue; }
+            if (c == HASH && raw precedes(a, QUOTE)) {
+                drop add_char(a, c);
+                drop skip(a);
+                relay string_arg(a, true);
+                solid = a.scratch.count;
+                continue;
+            }
+            if (c == BACKSLASH) { relay escaped_arg(a); solid = a.scratch.count; continue; }
+            if (c == SLASH && raw precedes(a, STAR)) { drop skip(a); relay skip_block_comment(a); continue; }
+            if (c == OPEN) { deep = deep + 1i64; }
+            if (c == CLOSE && deep > 0i64) { deep = deep - 1i64; }
+            drop add_char(a, c);
+            drop skip(a);
+            if (!(raw is_blank(c))) { solid = a.scratch.count; }
+        }
+        drop list_truncate(@a.scratch, solid);
+        Span:arg = raw end_text(a, from);
+        if (!last || arg.len > 0i64) { drop list_push(@a.args, arg); }
+    }
+    pass NIL;
+};
+
+// After a macro's name.
+pub func:run_macro = bool(Asm->:a, int32:index, Loc:loc) {
+    Symbol:m = a.symbols[index => int64];
+    bool:quiet = relay hushed(a);
+    int64:first = a.args.count;
+    relay read_args(a);
+    relay leave_line(a);
+    int32:t = raw trace(a, Kind.Macro, raw file_of(a, m.loc.trace), m.name, 0i64, loc, quiet || m.quiet);
+    Frame:f = raw frame(a, Kind.Macro, m.text, m.first_line, t);
+    f.call = a.calls.count =>! int32;
+    f.tag = raw new_tag(a);
+    drop list_push(@a.calls, Call{ first: first, count: a.args.count - first, shifted: 0i64 });
+    relay push_frame(a, f);
+    pass true;
+};
+
+pub func:shift = NIL(Asm->:a) {
+    if (a.top.call < 0i32) { relay refuse(a, "SHIFT only means something in a macro"); }
+    int64:by = 1i64;
+    Token:t = relay look(a, true);
+    if (t.tok != Tok.End) { by = relay known_here(a); }
+    int64:call = a.top.call => int64;
+    int64:now = a.calls[call].shifted + by;
+    if (now < 0i64) { relay warn_at(a, t.loc, "this shifts back past the first argument"); now = 0i64; }
+    if (now > a.calls[call].count) {
+        relay warn_at(a, t.loc, "this shifts past the last argument");
+        now = a.calls[call].count;
+    }
+    a.calls[call].shifted = now;
+    pass NIL;
+};

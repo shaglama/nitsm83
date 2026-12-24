@@ -1,0 +1,206 @@
+// SECTION, LOAD, UNION, ALIGN and the section stack.
+
+mod:sections;
+
+use "./emit.npk".*;
+use "./expr.npk".*;
+use "./lexer.npk".*;
+use "./reader.npk".*;
+use "./regions.npk".*;
+use "./state.npk".*;
+use "./words.npk".*;
+
+struct:Head = { Span:name; Region:region; Style:style; Wanted:wanted; Loc:loc; };
+
+// `n` or `n, offset`, as ALIGN has them, into an alignment and what the low bits are.
+func:alignment = Wanted(Asm->:a) {
+    Loc:loc = a.here;
+    int64:bits = relay known_here(a);
+    int64:offset = 0i64;
+    if (relay took(a, Tok.Comma)) { offset = relay known_here(a); }
+    if (bits < 0i64 || bits > 16i64) { relay refuse_at(a, loc, `an alignment is of 0 to 16 bits, not &{bits}`); }
+    int64:size = 1i64 << (bits & 31i64);
+    if (offset >= size || offset <= -size) {
+        relay refuse_at(a, loc, `an address aligned to &{bits} bits can't end in &{offset}: that has to be less than &{size}`);
+    }
+    pass Wanted{ org: -1i64, bank: -1i64, align: bits, align_to: offset & (size - 1i64) };
+};
+
+// The region, by its name.
+func:region_word = Region(Asm->:a) {
+    Token:t = relay take(a, true);
+    Region?:r = NIL;
+    if (t.tok == Tok.Keyword) { r = raw region_of(t.word); }
+    if (r == NIL) {
+        relay refuse_at(a, t.loc, `ROM0, ROMX, VRAM, SRAM, WRAM0, WRAMX, OAM or HRAM belongs here, not &{raw shown(a, t)}`);
+    }
+    pass r ?? Region.Rom0;
+};
+
+func:head = Head(Asm->:a, Loc:loc) {
+    Style:style = Style.Plain;
+    Token:t = relay look(a, true);
+    if (t.tok == Tok.Keyword && t.word == Word.Union) { style = Style.Union; a.peeked = false; }
+    if (t.tok == Tok.Keyword && t.word == Word.Fragment) { style = Style.Fragment; a.peeked = false; }
+    Span:name = relay text_here(a);
+    relay expect(a, Tok.Comma, "a comma, and then the type of the section,");
+    Region:region = relay region_word(a);
+    Wanted:w = Wanted{ org: -1i64, bank: -1i64, align: 0i64, align_to: 0i64 };
+    if (relay took(a, Tok.OpenSquare)) {
+        w.org = relay known_here(a) & 0FFFFhexi64;
+        relay expect(a, Tok.CloseSquare, "a ]");
+    }
+    while (relay took(a, Tok.Comma)) unbounded {            // to the end of the line at most
+        Token:option = relay take(a, true);
+        if (option.tok != Tok.Keyword || (option.word != Word.Bank && option.word != Word.Align)) {
+            relay refuse_at(a, option.loc, `BANK[...] or ALIGN[...] belongs here, not &{raw shown(a, option)}`);
+        }
+        relay expect(a, Tok.OpenSquare, "a [");
+        if (option.word == Word.Bank) {
+            if (region == Region.Rom0 || region == Region.Wram0 || region == Region.Oam || region == Region.Hram) {
+                relay refuse_at(a, option.loc, `&{raw region_name(region)} has no banks`);
+            }
+            w.bank = relay known_here(a);
+            if (w.bank < 0i64) { relay refuse_at(a, option.loc, `there is no bank &{w.bank}`); }
+        } else {
+            Wanted:by = relay alignment(a);
+            w.align = by.align;
+            w.align_to = by.align_to;
+        }
+        relay expect(a, Tok.CloseSquare, "a ]");
+    }
+    if (style == Style.Union && (region == Region.Rom0 || region == Region.RomX)) {
+        relay refuse_at(a, loc, "only sections in RAM can be a UNION: in ROM there'd be two bytes for one place");
+    }
+    pass Head{ name: name, region: region, style: style, wanted: w, loc: loc };
+};
+
+func:begin = NIL(Asm->:a, Head:h) {
+    relay end_section(a);
+    Opened:o = relay open_section(a, h.name, h.region, h.style, h.wanted, false, h.loc);
+    a.place.section = o.section;
+    a.place.at = o.at;
+    pass NIL;
+};
+
+pub func:section = NIL(Asm->:a, Loc:loc) {
+    Head:h = relay head(a, loc);
+    pass relay begin(a, h);
+};
+
+pub func:end_the_section = NIL(Asm->:a) {
+    if (a.place.section < 0i32) { relay refuse(a, "there's no section to end"); }
+    pass relay end_section(a);
+};
+
+pub func:push_section = NIL(Asm->:a, Loc:loc) {
+    Token:t = relay look(a, true);
+    bool:alone = t.tok == Tok.End;
+    if (alone) { drop put_aside(a); pass NIL; }
+    Head:h = relay head(a, loc);
+    drop put_aside(a);
+    pass relay begin(a, h);
+};
+
+func:put_aside = NIL(Asm->:a) never fails {
+    drop list_push(@a.places, a.place);
+    a.place = raw no_place();
+    a.place.unions = a.overlaps.count;
+    pass NIL;
+};
+
+pub func:pop_section = NIL(Asm->:a) {
+    if (a.places.count == 0i64) { relay refuse(a, "no PUSHS is waiting for this"); }
+    relay end_section(a);
+    a.place = raw list_pop(@a.places);
+    if (a.place.section >= 0i32) {
+        int64:s = a.place.section => int64;
+        if (a.sections[s].data.count > a.place.at) {
+            relay refuse(a, `the section "&{raw text_of(a, a.sections[s].name)}" was added to since the PUSHS`);
+        }
+    }
+    pass NIL;
+};
+
+pub func:load = NIL(Asm->:a, Loc:loc) {
+    Head:h = relay head(a, loc);
+    if (a.place.section < 0i32) { relay refuse_at(a, loc, "a LOAD's bytes go in the section around it, and none has begun"); }
+    if (!(relay in_rom(a))) { relay refuse_at(a, loc, "a LOAD's bytes go in the section around it, so that has to be in ROM"); }
+    if (h.region == Region.Rom0 || h.region == Region.RomX) {
+        relay refuse_at(a, loc, "LOAD is for what will be copied to RAM, so its section has to be there");
+    }
+    drop end_load(a);
+    Opened:o = relay open_section(a, h.name, h.region, h.style, h.wanted, true, loc);
+    a.place.load = o.section;
+    a.place.load_at = o.at;
+    a.place.outer_scope = a.place.scope;
+    a.place.outer_local = a.place.local;
+    a.place.scope = -1i32;
+    a.place.local = -1i32;
+    pass NIL;
+};
+
+pub func:end_the_load = NIL(Asm->:a) {
+    if (a.place.load < 0i32) { relay refuse(a, "no LOAD is waiting for this ENDL"); }
+    drop end_load(a);
+    pass NIL;
+};
+
+pub func:union_begins = NIL(Asm->:a, Loc:loc) {
+    if (a.place.section < 0i32) { relay refuse(a, "a UNION has to be in a SECTION, and none has begun"); }
+    if (relay in_rom(a)) { relay refuse(a, "a UNION has to be in RAM: in ROM there'd be two bytes for one place"); }
+    drop list_push(@a.overlaps, Overlap{ start: a.place.at, longest: 0i64, loc: loc });
+    pass NIL;
+};
+
+func:end_part = int64(Asm->:a, string:word) {
+    if (a.overlaps.count <= a.place.unions) { relay refuse(a, `no UNION is waiting for this &{word}`); }
+    int64:u = a.overlaps.count - 1i64;
+    int64:size = a.place.at - a.overlaps[u].start;
+    if (size > a.overlaps[u].longest) { a.overlaps[u].longest = size; }
+    a.place.at = a.overlaps[u].start;
+    pass u;
+};
+
+pub func:union_goes_on = NIL(Asm->:a) {
+    discard(relay end_part(a, "NEXTU"));
+    pass NIL;
+};
+
+pub func:union_ends = NIL(Asm->:a) {
+    int64:u = relay end_part(a, "ENDU");
+    a.place.at = a.place.at + a.overlaps[u].longest;
+    drop list_truncate(@a.overlaps, u);
+    pass NIL;
+};
+
+// The section that labels are in, and how far it has got.
+func:align_here = NIL(Asm->:a, Wanted:w, Loc:loc) {
+    if (a.place.load >= 0i32) { pass relay constrain(a, a.place.load, w, a.place.load_at, loc); }
+    if (a.place.section < 0i32) { relay refuse_at(a, loc, "there's nothing to align: no SECTION has begun"); }
+    pass relay constrain(a, a.place.section, w, a.place.at, loc);
+};
+
+pub func:align = NIL(Asm->:a, Loc:loc) {
+    Wanted:w = relay alignment(a);
+    pass relay align_here(a, w, loc);
+};
+
+// After `ds align`: how many bytes go before the next address that's aligned that way.
+// What's known of the address now decides, and the section is held to the rest.
+pub func:space_to_align = int64(Asm->:a, Loc:loc) {
+    relay expect(a, Tok.OpenSquare, "a [");
+    Wanted:w = relay alignment(a);
+    relay expect(a, Tok.CloseSquare, "a ]");
+    if (a.place.section < 0i32) { relay refuse_at(a, loc, "there's nothing to align: no SECTION has begun"); }
+    bool:loading = a.place.load >= 0i32;
+    int64:s = (is (loading) : a.place.load : a.place.section) => int64;
+    int64:at = is (loading) : a.place.load_at : a.place.at;
+    int64:org = a.sections[s].org;
+    int64:known = is (org >= 0i64 || a.sections[s].align > w.align) : w.align : a.sections[s].align;
+    int64:mask = (1i64 << (known & 31i64)) - 1i64;
+    int64:from = is (org >= 0i64) : org : a.sections[s].align_to;
+    int64:count = (w.align_to - (from + at)) & mask;
+    relay constrain(a, s =>! int32, w, at + count, loc);
+    pass count;
+};

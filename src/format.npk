@@ -1,0 +1,218 @@
+// Numbers and strings as text: what `{fmt:symbol}` and STRFMT write.
+//
+// A format is written <sign><exact><align><pad><width><frac><prec><type>, all of
+// them optional but the last.
+
+mod:format;
+
+use "./arith.npk".*;
+use "./chars.npk".*;
+use "./state.npk".*;
+
+#[derive(Copy)]
+pub struct:Format = {
+    int64:sign;         // a `+` or a space in front of what isn't negative, or NONE
+    bool:exact;
+    bool:left;
+    bool:zeros;
+    int64:width;
+    int64:fraction;     // digits after the point, or -1 when it isn't said
+    int64:precision;    // or -1
+    int64:kind;         // d u x X b o f s, or NONE for a plain {symbol}
+};
+
+pub func:plain_format = Format() pure never fails {
+    pass Format{ sign: NONE, exact: false, left: false, zeros: false, width: 0i64, fraction: -1i64, precision: -1i64, kind: NONE };
+};
+
+func:char_at = int64(Asm->:a, Span:s, int64:i) never fails {
+    if (i < 0i64 || i >= s.len) { pass NONE; }
+    pass a.pool[s.at + i] => int64;
+};
+
+struct:Read = { int64:value; int64:next; };
+
+// A whole number up to 9,999 at `from`; one of no digits is 0.
+func:read_number = Read(Asm->:a, Span:s, int64:from) never fails {
+    int64:i = from;
+    int64:n = 0i64;
+    while (i < s.len && raw is_digit(raw char_at(a, s, i))) decreases s.len - i {
+        if (n < 1000i64) { n = n * 10i64 + (raw char_at(a, s, i) - ZERO); }
+        i = i + 1i64;
+    }
+    pass Read{ value: n, next: i };
+};
+
+// The format written in `s`, or NIL when it isn't one.
+pub func:read_format = Format?(Asm->:a, Span:s) never fails {
+    Format:f = raw plain_format();
+    int64:i = 0i64;
+    int64:c = raw char_at(a, s, i);
+    if (c == PLUS || c == SPACE) { f.sign = c; i = i + 1i64; }
+    if (raw char_at(a, s, i) == HASH) { f.exact = true; i = i + 1i64; }
+    if (raw char_at(a, s, i) == MINUS) { f.left = true; i = i + 1i64; }
+    if (raw char_at(a, s, i) == ZERO) { f.zeros = true; i = i + 1i64; }
+    Read:r = raw read_number(a, s, i);
+    f.width = r.value;
+    i = r.next;
+    if (raw char_at(a, s, i) == DOT) {
+        r = raw read_number(a, s, i + 1i64);
+        f.fraction = r.value;
+        i = r.next;
+    }
+    if (raw char_at(a, s, i) == 113i64) {               // q
+        r = raw read_number(a, s, i + 1i64);
+        if (r.next == i + 1i64) { pass NIL; }
+        f.precision = r.value;
+        i = r.next;
+    }
+    if (i != s.len - 1i64) { pass NIL; }
+    f.kind = raw char_at(a, s, i);
+    pick (f.kind) {
+        (98i64, 100i64, 102i64, 111i64, 115i64, 117i64, 88i64, 120i64) { pass f; },     // b d f o s u X x
+        (*) { pass NIL; }
+    }
+};
+
+// What's wrong with using `f` for a number, or for text, or "" when nothing is.
+pub func:format_fault = string(Format:f, bool:text) never fails {
+    if (text) {
+        if (f.kind != NONE && f.kind != 115i64) { pass "this format is for a number, and this is a string"; }
+        if (f.sign != NONE) { pass "a string has no sign to show"; }
+        if (f.zeros) { pass "a string can't be padded with zeros"; }
+        if (f.fraction >= 0i64 || f.precision >= 0i64) { pass "a string has no fraction digits"; }
+        pass "";
+    }
+    if (f.kind == 115i64) { pass "this format is for a string, and this is a number"; }
+    if (f.kind != 102i64 && (f.fraction >= 0i64 || f.precision >= 0i64)) { pass "only the format f has fraction digits"; }
+    if (f.exact && (f.kind == 100i64 || f.kind == 117i64)) { pass "a decimal number has no prefix for # to show"; }
+    if (f.fraction > 255i64) { pass "255 fraction digits is the most"; }
+    if (f.precision > 31i64) { pass "31 fraction bits is the most"; }
+    pass "";
+};
+
+// --- writing, onto the end of `scratch` ------------------------------------------------------
+
+func:add_digits = NIL(Asm->:a, int64:v, int64:base, bool:small) {
+    if (v >= base) { relay add_digits(a, v / base, base, small); }
+    int64:d = v % base;
+    drop add_char(a, is (d < 10i64) : ZERO + d : (is (small) : 87i64 : 55i64) + d);
+    pass NIL;
+};
+
+// `v` has `bits` fraction bits, and isn't negative. Digits past the last one asked
+// for are rounded to the nearest, and a tie to the even one, as C's printf does.
+func:add_fixed = NIL(Asm->:a, int64:v, int64:bits, int64:places) {
+    int64:whole = v >> bits;
+    int64:unit_value = 1i64 << bits;
+    int64:rest = v & (unit_value - 1i64);
+    List<int64>:digits = raw list_init::<int64>(places);
+    for (int64:i in 0i64...places) {
+        rest = rest * 10i64;
+        drop list_push(@digits, rest >> bits);
+        rest = rest & (unit_value - 1i64);
+    }
+    int64:last = is (places > 0i64) : digits[places - 1i64] : whole;
+    if (rest * 2i64 > unit_value || (rest * 2i64 == unit_value && (last & 1i64) == 1i64)) {
+        int64:i = places - 1i64;
+        while (i >= 0i64 && digits[i] == 9i64) decreases i {
+            digits[i] = 0i64;
+            i = i - 1i64;
+        }
+        if (i >= 0i64) { digits[i] = digits[i] + 1i64; } else { whole = whole + 1i64; }
+    }
+    relay add_digits(a, whole, 10i64, false);
+    if (places > 0i64) { drop add_char(a, DOT); }
+    for (int64:i in 0i64...places) { drop add_char(a, ZERO + digits[i]); }
+    pass NIL;
+};
+
+// Puts what's in `scratch` from `from` on in its place in a field `width` wide.
+func:pad = NIL(Asm->:a, Format:f, int64:from, int64:sign_length) never fails {
+    int64:missing = f.width - (a.scratch.count - from);
+    if (missing <= 0i64) { pass NIL; }
+    if (f.left) {
+        for (int64:i in 0i64...missing) { drop add_char(a, SPACE); }
+        pass NIL;
+    }
+    // Zeros go between the sign and the digits.
+    int64:at = is (f.zeros) : from + sign_length : from;
+    int64:before = a.scratch.count;
+    for (int64:i in 0i64...missing) { drop add_char(a, SPACE); }
+    int64:i = before - 1i64;
+    while (i >= at) decreases i {
+        a.scratch[i + missing] = a.scratch[i];
+        i = i - 1i64;
+    }
+    for (int64:k in at...at + missing) { a.scratch[k] = is (f.zeros) : 48u8 : 32u8; }
+    pass NIL;
+};
+
+// Ask `format_fault` first. `precision` is the one OPT Q has set.
+pub func:add_number = NIL(Asm->:a, Format:f, int64:v, int64:precision) {
+    int64:from = a.scratch.count;
+    if (f.kind == NONE) {
+        drop add_char(a, DOLLAR);
+        pass relay add_digits(a, raw unsigned(v), 16i64, false);
+    }
+    bool:signed = f.kind == 100i64 || f.kind == 102i64;
+    bool:negative = signed && v < 0i64;
+    int64:size = is (negative) : -v : (is (signed) : v : raw unsigned(v));
+    if (negative) { drop add_char(a, MINUS); }
+    else if (f.sign != NONE) { drop add_char(a, f.sign); }
+    if (f.exact) {
+        pick (f.kind) {
+            (120i64, 88i64) { drop add_char(a, DOLLAR); },
+            (98i64)         { drop add_char(a, PERCENT); },
+            (111i64)        { drop add_char(a, AMPERSAND); },
+            (*)             { }
+        }
+    }
+    int64:front = a.scratch.count - from;
+    pick (f.kind) {
+        (120i64) { relay add_digits(a, size, 16i64, true); },
+        (88i64)  { relay add_digits(a, size, 16i64, false); },
+        (98i64)  { relay add_digits(a, size, 2i64, false); },
+        (111i64) { relay add_digits(a, size, 8i64, false); },
+        (102i64) {
+            int64:bits = is (f.precision >= 0i64) : f.precision : precision;
+            relay add_fixed(a, size, bits, is (f.fraction >= 0i64) : f.fraction : 5i64);
+            if (f.exact) {
+                drop add_char(a, 113i64);
+                relay add_digits(a, bits, 10i64, false);
+            }
+        },
+        (*) { relay add_digits(a, size, 10i64, false); }
+    }
+    drop pad(a, f, from, front);
+    pass NIL;
+};
+
+pub func:add_escaped_span = NIL(Asm->:a, Span:s) never fails {
+    for (int64:i in 0i64...s.len) { drop add_escaped(a, a.pool[s.at + i] => int64); }
+    pass NIL;
+};
+
+// A character as it's written in a string.
+pub func:add_escaped = NIL(Asm->:a, int64:c) never fails {
+    pick (c) {
+        (BACKSLASH)   { drop add_char(a, BACKSLASH); drop add_char(a, BACKSLASH); },
+        (QUOTE)       { drop add_char(a, BACKSLASH); drop add_char(a, QUOTE); },
+        (OPEN_BRACE)  { drop add_char(a, BACKSLASH); drop add_char(a, OPEN_BRACE); },
+        (NEWLINE)     { drop add_char(a, BACKSLASH); drop add_char(a, 110i64); },
+        (RETURN)      { drop add_char(a, BACKSLASH); drop add_char(a, 114i64); },
+        (TAB)         { drop add_char(a, BACKSLASH); drop add_char(a, 116i64); },
+        (0i64)        { drop add_char(a, BACKSLASH); drop add_char(a, ZERO); },
+        (*)           { drop add_char(a, c); }
+    }
+    pass NIL;
+};
+
+pub func:add_formatted_text = NIL(Asm->:a, Format:f, Span:s) never fails {
+    int64:from = a.scratch.count;
+    if (f.exact) {
+        for (int64:i in 0i64...s.len) { drop add_escaped(a, a.pool[s.at + i] => int64); }
+    } else { drop add_span(a, s); }
+    drop pad(a, f, from, 0i64);
+    pass NIL;
+};

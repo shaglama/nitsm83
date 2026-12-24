@@ -1,0 +1,193 @@
+// The files that say where everything went: the symbols for an emulator's debugger, and
+// a map of the memory to read.
+
+mod:report;
+
+use "../.nitpick/lib/nio.npk".*;
+use "./emit.npk".{hex};
+use "./layout.npk".*;
+use "./regions.npk".*;
+use "./state.npk".*;
+
+fixed string:DIGITS = "0123456789abcdef";
+
+// In lower case, with at least `width` digits.
+func:small_hex = string(int64:v, int64:width) never fails {
+    string:s = "";
+    int64:left = v & 0FFFFFFFFhexi64;
+    int64:i = 0i64;
+    while (left > 0i64 || i < width) decreases 16i64 - i {
+        uint8:c = DIGITS.ptr[left & 15i64];
+        uint8[1]:it = [c];
+        uint8[]:view = it[0i64...1i64];
+        s = string_concat(string_from_bytes(view.ptr, view.len), s);
+        left = left >> 4i64;
+        i = i + 1i64;
+    }
+    pass s;
+};
+
+#[derive(Copy)]
+struct:Entry = { int64:key; int32:index; };     // sorted by the key, and then by name
+
+func:name_before = bool(Asm->:a, Span:x, Span:y) never fails {
+    int64:n = is (x.len < y.len) : x.len : y.len;
+    for (int64:i in 0i64...n) {
+        uint8:p = a.pool[x.at + i];
+        uint8:q = a.pool[y.at + i];
+        if (p != q) { pass p < q; }
+    }
+    pass x.len < y.len;
+};
+
+func:is_local = bool(Asm->:a, Span:name) never fails {
+    for (int64:i in 0i64...name.len) { if (a.pool[name.at + i] == 46u8) { pass true; } }
+    pass false;
+};
+
+// Of two at one place, one with no dot in its name goes first.
+func:entry_before = bool(Asm->:a, Entry:x, Entry:y) never fails {
+    if (x.key != y.key) { pass x.key < y.key; }
+    Span:p = a.symbols[x.index => int64].name;
+    Span:q = a.symbols[y.index => int64].name;
+    if (raw is_local(a, p) != raw is_local(a, q)) { pass raw is_local(a, q); }
+    pass raw name_before(a, p, q);
+};
+
+// Puts `a.symbols` entries in order, by a heap: the largest of what's left goes last.
+func:sift = NIL(Asm->:a, List<Entry>->:list, int64:from, int64:count) never fails {
+    int64:i = from;
+    while (i * 2i64 + 1i64 < count) decreases count - i {
+        int64:child = i * 2i64 + 1i64;
+        if (child + 1i64 < count && raw entry_before(a, (<-list)[child], (<-list)[child + 1i64])) { child = child + 1i64; }
+        Entry:up = (<-list)[child];
+        Entry:down = (<-list)[i];
+        if (!(raw entry_before(a, down, up))) { pass NIL; }
+        (<-list)[i] = up;
+        (<-list)[child] = down;
+        i = child;
+    }
+    pass NIL;
+};
+
+func:sort = NIL(Asm->:a, List<Entry>->:list) never fails {
+    int64:n = list.count;
+    int64:i = n / 2i64;
+    while (i > 0i64) decreases i { i = i - 1i64; drop sift(a, list, i, n); }
+    int64:last = n;
+    while (last > 1i64) decreases last {
+        last = last - 1i64;
+        Entry:x = (<-list)[0i64];
+        Entry:y = (<-list)[last];
+        (<-list)[0i64] = y;
+        (<-list)[last] = x;
+        drop sift(a, list, 0i64, last);
+    }
+    pass NIL;
+};
+
+func:section_key = int64(Asm->:a, int64:s) never fails {
+    int64:region = ((raw home(a, a.sections[s].region)) =>! int32) => int64;
+    pass (region << 40i64) + (a.sections[s].bank << 20i64) + a.sections[s].org;
+};
+
+func:labels = List<Entry>(Asm->:a) never fails {
+    List<Entry>:list = raw list_init::<Entry>(256i64);
+    for (int64:i in 0i64...a.symbols.count) {
+        Symbol:s = a.symbols[i];
+        if (s.what != What.Label || s.name.len == 0i64 || s.from_file < 0i32) { continue; }
+        drop list_push(@list, Entry{ key: raw section_key(a, s.section => int64) + s.value, index: i =>! int32 });
+    }
+    drop sort(a, @list);
+    pass list;
+};
+
+func:constants = List<Entry>(Asm->:a) never fails {
+    List<Entry>:list = raw list_init::<Entry>(64i64);
+    for (int64:i in 0i64...a.symbols.count) {
+        Symbol:s = a.symbols[i];
+        if ((s.what != What.Constant && s.what != What.Variable) || !s.exported || s.from_file < 0i32) { continue; }
+        drop list_push(@list, Entry{ key: s.value, index: i =>! int32 });
+    }
+    drop sort(a, @list);
+    pass list;
+};
+
+// A .sym file: `bank:address name` for every label, and `value name` for every number
+// that's exported.
+pub func:write_symbols = NIL(Asm->:a, NioW->:out) {
+    relay nio_line(out, "; made by nitsm83");
+    List<Entry>:list = raw labels(a);
+    for (int64:i in 0i64...list.count) {
+        Symbol:s = a.symbols[list[i].index => int64];
+        int64:section = s.section => int64;
+        string:bank = raw small_hex(a.sections[section].bank, 2i64);
+        string:at = raw small_hex(a.sections[section].org + s.value, 4i64);
+        relay nio_line(out, `&{bank}:&{at} &{raw text_of(a, s.name)}`);
+    }
+    List<Entry>:numbers = raw constants(a);
+    for (int64:i in 0i64...numbers.count) {
+        Symbol:s = a.symbols[numbers[i].index => int64];
+        int64:v = s.value & 0FFFFFFFFhexi64;
+        int64:width = is (v < 100hexi64) : 2i64 : (is (v < 10000hexi64) : 4i64 : 8i64);
+        relay nio_line(out, `&{raw small_hex(v, width)} &{raw text_of(a, s.name)}`);
+    }
+    pass NIL;
+};
+
+// --- the map ---------------------------------------------------------------------------------------
+
+func:padded = string(int64:v, int64:width) never fails {
+    string:s = int_to_string(v);
+    while (s.len < width) decreases width - s.len { s = " " + s; }
+    pass s;
+};
+
+func:show_bank = NIL(Asm->:a, NioW->:out, List<int64>->:order, int64:from, int64:to) {
+    int64:first = (<-order)[from];
+    Region:region = raw home(a, a.sections[first].region);
+    Area:r = raw area(a, region);
+    int64:used = 0i64;
+    for (int64:i in from...to) { used = used + a.sections[(<-order)[i]].size; }
+    string:bank = is (r.first_bank == r.last_bank) : "" : `, bank &{a.sections[first].bank}`;
+    relay nio_line(out, "");
+    relay nio_line(out, `&{raw region_name(region)}&{bank}: &{used} bytes used, &{r.size - used} free`);
+    int64:at = r.start;
+    for (int64:i in from...to) {
+        int64:s = (<-order)[i];
+        int64:org = a.sections[s].org;
+        int64:size = a.sections[s].size;
+        if (org > at) { relay nio_line(out, `  &{raw hex(at)}  &{raw padded(org - at, 5i64)}  (free)`); }
+        relay nio_line(out, `  &{raw hex(org)}  &{raw padded(size, 5i64)}  &{raw text_of(a, a.sections[s].name)}`);
+        at = org + size;
+    }
+    int64:stop = r.start + r.size;
+    if (at < stop) { relay nio_line(out, `  &{raw hex(at)}  &{raw padded(stop - at, 5i64)}  (free)`); }
+    pass NIL;
+};
+
+// Every bank that's used, and what's in it: an address, a size and a section's name.
+pub func:write_map = NIL(Asm->:a, NioW->:out) {
+    relay nio_line(out, "Where nitsm83 put the sections: address, size in bytes, name.");
+    // There are few enough sections to sort them by putting each in its place.
+    List<int64>:order = raw list_init::<int64>(a.sections.count + 1i64);
+    for (int64:i in 0i64...a.sections.count) {
+        int64:key = raw section_key(a, i);
+        drop list_push(@order, i);
+        int64:k = i;
+        while (k > 0i64) decreases k {
+            int64:other = order[k - 1i64];
+            if (raw section_key(a, other) <= key) { break; }
+            order[k] = other;
+            k = k - 1i64;
+        }
+        order[k] = i;
+    }
+    int64:from = 0i64;
+    for (int64:i in 1i64..order.count) {
+        bool:last = i == order.count;
+        if (!last) { last = (raw section_key(a, order[i]) >> 20i64) != (raw section_key(a, order[from]) >> 20i64); }
+        if (last && from < order.count) { relay show_bank(a, out, @order, from, i); from = i; }
+    }
+    pass NIL;
+};

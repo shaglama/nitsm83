@@ -1,0 +1,193 @@
+// Where each section goes.
+//
+// The sections are taken from the hardest to place to the easiest, and the larger before
+// the smaller. Each goes in the first bank where there's room for it, at its own address if
+// it has one and otherwise at the lowest that's free. RGBLINK's manual only promises to use
+// few banks; this order is the one it was seen to use, so that a ROM comes out the same.
+
+mod:layout;
+
+use "./emit.npk".{hex};
+use "./regions.npk".*;
+use "./state.npk".*;
+
+fixed int64:BANK_LISTS = 65536i64;
+
+// The placed sections, as a list for each bank of each region, in the order of their
+// addresses. `heads` has each list's first, and `after` the one that follows a section.
+struct:Shelves = { List<int32>:heads; List<int32>:after; };
+
+// With --flat-wram there's no WRAMX, and with --tiny no ROMX: their sections go in the
+// region before, which is larger then.
+pub func:home = Region(Asm->:a, Region:r) never fails {
+    if (r == Region.RomX && a.tiny) { pass Region.Rom0; }
+    if (r == Region.WramX && a.flat_wram) { pass Region.Wram0; }
+    pass r;
+};
+
+func:shelf = int64(Region:r, int64:bank) pure never fails {
+    pick (r) {
+        (Region.RomX)  { pass bank & 0FFFFhexi64; },
+        (Region.Rom0)  { pass BANK_LISTS; },
+        (Region.Vram)  { pass BANK_LISTS + 1i64 + (bank & 1i64); },
+        (Region.Sram)  { pass BANK_LISTS + 3i64 + (bank & 0FFhexi64); },
+        (Region.Wram0) { pass BANK_LISTS + 259i64; },
+        (Region.WramX) { pass BANK_LISTS + 260i64 + (bank & 7i64); },
+        (Region.Oam)   { pass BANK_LISTS + 268i64; },
+        (Region.Hram)  { pass BANK_LISTS + 269i64; }
+    }
+};
+
+// The lowest address at or above `from` that the section can have by its alignment.
+func:next_fit = int64(Asm->:a, int64:s, int64:from) never fails {
+    int64:mask = (1i64 << (a.sections[s].align & 31i64)) - 1i64;
+    pass from + ((a.sections[s].align_to - from) & mask);
+};
+
+struct:Spot = { int64:at; int32:before; };      // -1 when there's none; and the section before it
+
+func:spot_in = Spot(Asm->:a, Shelves->:shelves, int64:s, Area:r, int64:list) never fails {
+    int64:size = a.sections[s].size;
+    int64:org = a.sections[s].org;
+    int64:at = is (org >= 0i64) : org : raw next_fit(a, s, r.start);
+    if (size == 0i64) { pass Spot{ at: at, before: -1i32 }; }
+    int32:before = -1i32;
+    int32:next = shelves.heads[list];
+    while (next >= 0i32) unbounded {            // the list is as long as there are sections
+        int64:n = next => int64;
+        int64:start = a.sections[n].org;
+        if (at + size <= start) { pass Spot{ at: at, before: before }; }
+        int64:stop = start + a.sections[n].size;
+        if (at < stop) {
+            if (org >= 0i64) { pass Spot{ at: -1i64, before: next }; }
+            at = raw next_fit(a, s, stop);
+        }
+        before = next;
+        next = shelves.after[n];
+    }
+    pass Spot{ at: is (at + size <= r.start + r.size) : at : -1i64, before: before };
+};
+
+func:called = string(Asm->:a, int64:s) never fails {
+    string:text = `"&{raw text_of(a, a.sections[s].name)}" (&{a.sections[s].size} bytes`;
+    if (a.sections[s].org >= 0i64) { text = text + ", at " + raw hex(a.sections[s].org); }
+    if (a.sections[s].bank >= 0i64) { text = text + `, bank &{a.sections[s].bank}`; }
+    pass text + ")";
+};
+
+func:no_room = NIL(Asm->:a, int64:s, Region:region, int32:there) {
+    string:which = raw called(a, s);
+    Loc:loc = a.sections[s].loc;
+    if (a.sections[s].org >= 0i64 && there >= 0i32) {
+        relay error_at(a, loc, `the section &{which} runs into "&{raw text_of(a, a.sections[there => int64].name)}", which starts at &{raw hex(a.sections[there => int64].org)}`);
+        pass NIL;
+    }
+    string:bank = is (a.sections[s].bank >= 0i64) : "its bank of " : "";
+    pass relay error_at(a, loc, `there's no room left for the section &{which} in &{bank}&{raw region_name(region)}`);
+};
+
+func:place_section = NIL(Asm->:a, Shelves->:shelves, int64:s) {
+    Region:region = raw home(a, a.sections[s].region);
+    Area:r = raw area(a, region);
+    int64:size = a.sections[s].size;
+    int64:first = is (a.sections[s].bank >= 0i64) : a.sections[s].bank : r.first_bank;
+    int64:last = is (a.sections[s].bank >= 0i64) : first : r.last_bank;
+    Loc:loc = a.sections[s].loc;
+    if (region != a.sections[s].region) {
+        // Its bank was one of a region that isn't there.
+        Area:was = raw area(a, a.sections[s].region);
+        if (a.sections[s].bank > was.first_bank) {
+            relay error_at(a, loc, `the section &{raw called(a, s)} can't be in that bank: without banks there's only &{raw region_name(region)}`);
+        }
+        first = 0i64;
+        last = 0i64;
+    }
+    if (first < r.first_bank || last > r.last_bank) {
+        pass relay error_at(a, loc, `the section &{raw called(a, s)} can't be in that bank`);
+    }
+    int64:org = a.sections[s].org;
+    if (size > r.size) {
+        pass relay error_at(a, loc, `the section &{raw called(a, s)} is larger than &{raw region_name(region)}, which has &{r.size} bytes`);
+    }
+    if (org >= 0i64 && org + size > r.start + r.size) {
+        pass relay error_at(a, loc, `the section &{raw called(a, s)} goes past the end of &{raw region_name(region)}, at &{raw hex(r.start + r.size - 1i64)}`);
+    }
+    int32:there = -1i32;
+    for (int64:bank in first..last) {
+        int64:list = raw shelf(region, bank);
+        Spot:spot = raw spot_in(a, shelves, s, r, list);
+        if (spot.at < 0i64) { there = spot.before; continue; }
+        a.sections[s].floated = org < 0i64;
+        a.sections[s].org = spot.at;
+        a.sections[s].bank = bank;
+        if (size > 0i64) {
+            int32:me = s =>! int32;
+            if (spot.before < 0i32) { shelves.after[s] = shelves.heads[list]; shelves.heads[list] = me; }
+            else {
+                int32:follower = shelves.after[spot.before => int64];
+                shelves.after[s] = follower;
+                shelves.after[spot.before => int64] = me;
+            }
+        }
+        pass NIL;
+    }
+    pass relay no_room(a, s, region, there);
+};
+
+// How hard a section is to place, for the order they're taken in: a bank says more than an
+// address, and that more than an alignment.
+func:hardness = int64(Asm->:a, int64:s) never fails {
+    Region:region = a.sections[s].region;
+    bool:banked = a.sections[s].bank >= 0i64 && raw home(a, region) == region;
+    int64:n = is (banked) : 4i64 : 0i64;
+    if (a.sections[s].org >= 0i64) { pass n + 2i64; }
+    pass is (a.sections[s].align > 0i64) : n + 1i64 : n;
+};
+
+func:goes_before = bool(Asm->:a, int32:x, int32:y) never fails {
+    int64:p = x => int64;
+    int64:q = y => int64;
+    int64:hard_p = raw hardness(a, p);
+    int64:hard_q = raw hardness(a, q);
+    if (hard_p != hard_q) { pass hard_p > hard_q; }
+    if (a.sections[p].size != a.sections[q].size) { pass a.sections[p].size > a.sections[q].size; }
+    pass p > q;
+};
+
+// The sections in the order `goes_before` gives, by merging sorted runs.
+func:in_order = List<int32>(Asm->:a) never fails {
+    int64:n = a.sections.count;
+    List<int32>:from = raw list_init::<int32>(n + 1i64);
+    List<int32>:to = raw list_init::<int32>(n + 1i64);
+    for (int64:i in 0i64...n) { drop list_push(@from, i =>! int32); drop list_push(@to, 0i32); }
+    int64:run = 1i64;
+    while (run < n) decreases n - run {
+        int64:at = 0i64;
+        while (at < n) decreases n - at {
+            int64:middle = is (at + run < n) : at + run : n;
+            int64:stop = is (at + run * 2i64 < n) : at + run * 2i64 : n;
+            int64:i = at;
+            int64:j = middle;
+            for (int64:k in at...stop) {
+                bool:left = i < middle && (j >= stop || !(raw goes_before(a, from[j], from[i])));
+                int32:next = is (left) : from[i] : from[j];
+                to[k] = next;
+                if (left) { i = i + 1i64; } else { j = j + 1i64; }
+            }
+            at = stop;
+        }
+        for (int64:k in 0i64...n) { from[k] = to[k]; }
+        run = run * 2i64;
+    }
+    pass from;
+};
+
+// Gives every section its address and its bank.
+pub func:lay_out = NIL(Asm->:a) {
+    Shelves:shelves = Shelves{ heads: raw list_init::<int32>(BANK_LISTS + 270i64), after: raw list_init::<int32>(a.sections.count + 1i64) };
+    for (int64:i in 0i64...BANK_LISTS + 270i64) { drop list_push(@shelves.heads, -1i32); }
+    for (int64:i in 0i64...a.sections.count) { drop list_push(@shelves.after, -1i32); }
+    List<int32>:order = raw in_order(a);
+    for (int64:i in 0i64...order.count) { relay place_section(a, @shelves, order[i] => int64); }
+    pass NIL;
+};

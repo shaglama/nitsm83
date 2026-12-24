@@ -1,0 +1,213 @@
+// The functions on fixed-point numbers. They're worked out as 64-bit floating point and
+// rounded back, a half away from zero, as RGBDS documents its own. Angles are in turns.
+//
+// Nitpick has a square root and nothing more, so the others are here, each from a series
+// that has reached the precision of the type before the last term used.
+
+mod:fixed_point;
+
+use "./words.npk".*;
+
+fixed flt64:PI = 3.141592653589793f64;
+fixed flt64:LN_2 = 0.6931471805599453f64;
+
+pub func:to_float = flt64(int64:v, int64:bits) pure never fails {
+    pass (v =>! flt64) / ((1i64 << (bits & 31i64)) =>! flt64);
+};
+
+// Too large a number becomes the largest there is, and one that isn't a number 0.
+pub func:from_float = int64(flt64:x, int64:bits) never fails {
+    flt64:scaled = x * ((1i64 << (bits & 31i64)) =>! flt64);
+    if (scaled != scaled) { pass 0i64; }
+    if (scaled >= 2147483647.0f64) { pass 2147483647i64; }
+    if (scaled <= -2147483648.0f64) { pass -2147483648i64; }
+    int64:whole = raw toward_zero(scaled);
+    flt64:rest = scaled - (whole =>! flt64);
+    if (rest >= 0.5f64) { pass whole + 1i64; }
+    if (rest <= -0.5f64) { pass whole - 1i64; }
+    pass whole;
+};
+
+// Only for what fits.
+func:toward_zero = int64(flt64:x) never fails {
+    int64:n = x =>! int64;
+    if (x >= 0.0f64 && (n =>! flt64) > x) { pass n - 1i64; }
+    if (x < 0.0f64 && (n =>! flt64) < x) { pass n + 1i64; }
+    pass n;
+};
+
+func:sine_small = flt64(flt64:x) pure never fails {
+    flt64:term = x;
+    flt64:sum = x;
+    for (int64:i in 1i64..11i64) {
+        flt64:n = (2i64 * i) =>! flt64;
+        term = -term * x * x / (n * (n + 1.0f64));
+        sum = sum + term;
+    }
+    pass sum;
+};
+
+func:cosine_small = flt64(flt64:x) pure never fails {
+    flt64:term = 1.0f64;
+    flt64:sum = 1.0f64;
+    for (int64:i in 1i64..11i64) {
+        flt64:n = (2i64 * i) =>! flt64;
+        term = -term * x * x / (n * (n - 1.0f64));
+        sum = sum + term;
+    }
+    pass sum;
+};
+
+// The sine of `turns`, or its cosine: the nearest quarter turn is taken off first.
+func:wave = flt64(flt64:turns, bool:cosine) never fails {
+    flt64:quarters = turns * 4.0f64;
+    int64:n = raw toward_zero(quarters);
+    flt64:rest = quarters - (n =>! flt64);
+    if (rest > 0.5f64) { n = n + 1i64; rest = rest - 1.0f64; }
+    if (rest < -0.5f64) { n = n - 1i64; rest = rest + 1.0f64; }
+    flt64:x = rest * PI / 2.0f64;
+    int64:quarter = (n + (is (cosine) : 1i64 : 0i64)) & 3i64;
+    if (quarter == 0i64) { pass raw sine_small(x); }
+    if (quarter == 1i64) { pass raw cosine_small(x); }
+    if (quarter == 2i64) { pass -(raw sine_small(x)); }
+    pass -(raw cosine_small(x));
+};
+
+// In turns, from -0.25 to 0.25.
+func:arc_tangent = flt64(flt64:v) never fails {
+    if (v < 0.0f64) { pass -(raw arc_tangent(-v)); }
+    if (v > 1.0f64) { pass 0.25f64 - raw arc_tangent(1.0f64 / v); }
+    // Half the angle, twice over, so that the series is short.
+    flt64:x = v / (1.0f64 + #sqrt(1.0f64 + v * v));
+    x = x / (1.0f64 + #sqrt(1.0f64 + x * x));
+    flt64:power = x;
+    flt64:sum = x;
+    for (int64:i in 1i64..14i64) {
+        power = -power * x * x;
+        sum = sum + power / ((2i64 * i + 1i64) =>! flt64);
+    }
+    pass sum * 4.0f64 / (2.0f64 * PI);
+};
+
+func:arc_tangent_2 = flt64(flt64:y, flt64:x) never fails {
+    if (x > 0.0f64) { pass raw arc_tangent(y / x); }
+    if (x < 0.0f64) { pass raw arc_tangent(y / x) + (is (y < 0.0f64) : -0.5f64 : 0.5f64); }
+    if (y > 0.0f64) { pass 0.25f64; }
+    if (y < 0.0f64) { pass -0.25f64; }
+    pass 0.0f64;
+};
+
+// Not a number, which comes out as 0.
+func:nowhere = flt64() never fails { flt64:zero = 0.0f64; pass zero / zero; };
+
+func:arc_sine = flt64(flt64:x) never fails {
+    if (x > 1.0f64 || x < -1.0f64) { pass raw nowhere(); }
+    pass raw arc_tangent_2(x, #sqrt((1.0f64 - x) * (1.0f64 + x)));
+};
+
+// For a number above zero.
+func:natural_log = flt64(flt64:v) never fails {
+    flt64:x = v;
+    int64:twos = 0i64;
+    while (x > 1.5f64 && twos < 1100i64) decreases 1100i64 - twos { x = x / 2.0f64; twos = twos + 1i64; }
+    while (x < 0.75f64 && twos > -1100i64) decreases 1100i64 + twos { x = x * 2.0f64; twos = twos - 1i64; }
+    flt64:z = (x - 1.0f64) / (x + 1.0f64);
+    flt64:power = z;
+    flt64:sum = z;
+    for (int64:i in 1i64..15i64) {
+        power = power * z * z;
+        sum = sum + power / ((2i64 * i + 1i64) =>! flt64);
+    }
+    pass 2.0f64 * sum + (twos =>! flt64) * LN_2;
+};
+
+func:exponential = flt64(flt64:v) never fails {
+    if (v > 700.0f64) { flt64:zero = 0.0f64; pass 1.0f64 / zero; }
+    if (v < -700.0f64) { pass 0.0f64; }
+    int64:twos = raw toward_zero(v / LN_2);
+    flt64:x = v - (twos =>! flt64) * LN_2;
+    flt64:term = 1.0f64;
+    flt64:sum = 1.0f64;
+    for (int64:i in 1i64..20i64) {
+        term = term * x / (i =>! flt64);
+        sum = sum + term;
+    }
+    int64:left = is (twos < 0i64) : -twos : twos;
+    for (int64:i in 0i64...left) { sum = is (twos < 0i64) : sum / 2.0f64 : sum * 2.0f64; }
+    pass sum;
+};
+
+func:raised = flt64(flt64:x, flt64:y) never fails {
+    if (y == 0.0f64) { pass 1.0f64; }
+    if (y < 60000.0f64 && y > -60000.0f64 && ((raw toward_zero(y)) =>! flt64) == y) {
+        // A whole power is a product, and so exact where it can be.
+        int64:n = raw toward_zero(y);
+        int64:left = is (n < 0i64) : -n : n;
+        flt64:base = x;
+        flt64:r = 1.0f64;
+        while (left > 0i64) decreases left {
+            if ((left & 1i64) == 1i64) { r = r * base; }
+            base = base * base;
+            left = left / 2i64;
+        }
+        pass is (n < 0i64) : 1.0f64 / r : r;
+    }
+    if (x < 0.0f64) { pass raw nowhere(); }
+    if (x == 0.0f64) { pass is (y < 0.0f64) : 1.0f64 / x : 0.0f64; }
+    if (y == 0.5f64) { pass #sqrt(x); }
+    pass raw exponential(y * raw natural_log(x));
+};
+
+func:whole_part = flt64(flt64:x) never fails {
+    if (x > 4503599627370496.0f64 || x < -4503599627370496.0f64) { pass x; }
+    pass (raw toward_zero(x)) =>! flt64;
+};
+
+func:remainder = flt64(flt64:x, flt64:y) never fails {
+    if (y == 0.0f64) { pass raw nowhere(); }
+    pass x - y * raw whole_part(x / y);
+};
+
+func:floor = flt64(flt64:x) never fails {
+    flt64:w = raw whole_part(x);
+    pass is (w > x) : w - 1.0f64 : w;
+};
+
+pub func:has_two_operands = bool(Word:f) pure never fails {
+    pass f == Word.Div || f == Word.Mul || f == Word.Fmod || f == Word.Pow || f == Word.Log || f == Word.Atan2;
+};
+
+// `y` is 0 for a function that has only one operand.
+pub func:fixed_point = int64(Word:f, int64:first, int64:second, int64:bits) never fails {
+    flt64:x = raw to_float(first, bits);
+    flt64:y = raw to_float(second, bits);
+    pick (f) {
+        (Word.Div)   { pass raw from_float(x / y, bits); },
+        (Word.Mul)   { pass raw from_float(x * y, bits); },
+        (Word.Fmod)  { pass raw from_float(raw remainder(x, y), bits); },
+        (Word.Pow)   { pass raw from_float(raw raised(x, y), bits); },
+        (Word.Log)   {
+            if (x < 0.0f64 || y < 0.0f64) { pass 0i64; }
+            flt64:zero = 0.0f64;
+            flt64:over = is (x == 0.0f64) : -1.0f64 / zero : raw natural_log(x);
+            flt64:under = is (y == 0.0f64) : -1.0f64 / zero : raw natural_log(y);
+            pass raw from_float(over / under, bits);
+        },
+        (Word.Round) { pass raw from_float(is (x < 0.0f64) : -(raw floor(0.5f64 - x)) : raw floor(x + 0.5f64), bits); },
+        (Word.Ceil)  { pass raw from_float(-(raw floor(-x)), bits); },
+        (Word.Floor) { pass raw from_float(raw floor(x), bits); },
+        (Word.Sin)   { pass raw from_float(raw wave(x, false), bits); },
+        (Word.Cos)   { pass raw from_float(raw wave(x, true), bits); },
+        (Word.Tan)   {
+            flt64:under = raw wave(x, true);
+            // Straight up is out of reach, on the side the angle came from.
+            if (under == 0.0f64) { pass is (x < 0.0f64) : -2147483648i64 : 2147483647i64; }
+            pass raw from_float(raw wave(x, false) / under, bits);
+        },
+        (Word.Asin)  { pass raw from_float(raw arc_sine(x), bits); },
+        (Word.Acos)  { pass raw from_float(0.25f64 - raw arc_sine(x), bits); },
+        (Word.Atan)  { pass raw from_float(raw arc_tangent(x), bits); },
+        (Word.Atan2) { pass raw from_float(raw arc_tangent_2(x, y), bits); },
+        (*)          { pass 0i64; }
+    }
+};

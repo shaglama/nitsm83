@@ -1,0 +1,60 @@
+// The Game Boy's memory, as sections see it.
+
+mod:regions;
+
+use "./state.npk".*;
+use "./words.npk".*;
+
+pub struct:Area = {
+    int64:start;
+    int64:size;
+    int64:first_bank;
+    int64:last_bank;
+    bool:in_rom;
+};
+
+pub func:area = Area(Asm->:a, Region:r) never fails {
+    pick (r) {
+        (Region.Rom0)  { pass Area{ start: 0i64, size: is (a.tiny) : 8000hexi64 : 4000hexi64, first_bank: 0i64, last_bank: 0i64, in_rom: true }; },
+        (Region.RomX)  { pass Area{ start: 4000hexi64, size: 4000hexi64, first_bank: 1i64, last_bank: 65535i64, in_rom: true }; },
+        (Region.Vram)  { pass Area{ start: 8000hexi64, size: 2000hexi64, first_bank: 0i64, last_bank: is (a.dmg) : 0i64 : 1i64, in_rom: false }; },
+        (Region.Sram)  { pass Area{ start: 0A000hexi64, size: 2000hexi64, first_bank: 0i64, last_bank: 255i64, in_rom: false }; },
+        (Region.Wram0) { pass Area{ start: 0C000hexi64, size: is (a.flat_wram) : 2000hexi64 : 1000hexi64, first_bank: 0i64, last_bank: 0i64, in_rom: false }; },
+        (Region.WramX) { pass Area{ start: 0D000hexi64, size: 1000hexi64, first_bank: 1i64, last_bank: 7i64, in_rom: false }; },
+        (Region.Oam)   { pass Area{ start: 0FE00hexi64, size: 0A0hexi64, first_bank: 0i64, last_bank: 0i64, in_rom: false }; },
+        (Region.Hram)  { pass Area{ start: 0FF80hexi64, size: 7Fhexi64, first_bank: 0i64, last_bank: 0i64, in_rom: false }; }
+    }
+};
+
+pub func:region_name = string(Region:r) never fails {
+    pick (r) {
+        (Region.Rom0) { pass "ROM0"; }, (Region.RomX) { pass "ROMX"; }, (Region.Vram) { pass "VRAM"; },
+        (Region.Sram) { pass "SRAM"; }, (Region.Wram0) { pass "WRAM0"; }, (Region.WramX) { pass "WRAMX"; },
+        (Region.Oam) { pass "OAM"; }, (Region.Hram) { pass "HRAM"; }
+    }
+};
+
+pub func:region_of = Region?(Word:w) never fails {
+    pick (w) {
+        (Word.Rom0) { pass Region.Rom0; }, (Word.RomX) { pass Region.RomX; }, (Word.Vram) { pass Region.Vram; },
+        (Word.Sram) { pass Region.Sram; }, (Word.Wram0) { pass Region.Wram0; }, (Word.WramX) { pass Region.WramX; },
+        (Word.Oam) { pass Region.Oam; }, (Word.Hram) { pass Region.Hram; },
+        (*) { pass NIL; }
+    }
+};
+
+// The section with this name, or -1.
+pub func:find_section = int32(Asm->:a, Span:name) never fails {
+    for (int64:i in 0i64...a.sections.count) {
+        if (raw same(a, a.sections[i].name, name)) { pass i =>! int32; }
+    }
+    pass -1i32;
+};
+
+// The bank it will be in, or -1 while that's open.
+pub func:bank_of = int64(Asm->:a, int32:section) never fails {
+    int64:s = section => int64;
+    if (a.sections[s].bank >= 0i64) { pass a.sections[s].bank; }
+    Area:r = raw area(a, a.sections[s].region);
+    pass is (r.first_bank == r.last_bank) : r.first_bank : -1i64;
+};

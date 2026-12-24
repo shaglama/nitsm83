@@ -1,1 +1,13 @@
+# build output
+*.ll
+*.o
+/build/
+# ROMs are built, and never committed
+*.gb
+*.gbc
+*.sav
+/tests/vendor/
+# the pinned Nitpick toolchain (scripts/toolchain.sh)
+/.nitpick
+# working notes
 .internal

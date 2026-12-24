@@ -1,0 +1,472 @@
+// The SM83's instructions: what's written after a mnemonic, and the bytes it makes.
+//
+// Every opcode is worked out from the way the CPU decodes it. The eight things a 3-bit
+// field can name are B C D E H L [HL] A, in that order; the four a 2-bit one can are
+// BC DE HL SP, or AF in place of SP for PUSH and POP; and the conditions are NZ Z NC C.
+
+mod:instructions;
+
+use "./arith.npk".*;
+use "./emit.npk".*;
+use "./expr.npk".*;
+use "./lexer.npk".*;
+use "./reader.npk".*;
+use "./state.npk".*;
+use "./values.npk".*;
+use "./words.npk".*;
+
+// --- operands -------------------------------------------------------------------------------
+
+#[derive(Copy)]
+enum:Form = {
+    Nothing;
+    Byte;               // a register: `code`
+    AtHl;               // [HL], and `code` 6
+    Pair;               // BC, DE or HL: `code`
+    Sp;
+    Af;
+    Cond;               // NZ, Z or NC: `code`. C comes as a register
+    AtPair;             // [BC], [DE]: `code`
+    AtHli;              // [HL+] and [HLI]
+    AtHld;
+    AtC;                // [C]
+    AtHighC;            // [$FF00 + C]
+    AtNumber;           // [n]
+    Number;
+    SpAnd;              // SP + n
+};
+
+#[derive(Copy)]
+struct:Operand = { Form:form; int64:code; Num:num; Loc:loc; };
+
+func:operand_of = Operand(Form:form, int64:code, Loc:loc) never fails {
+    pass Operand{ form: form, code: code, num: raw number(0i64), loc: loc };
+};
+
+func:with_number = Operand(Form:form, Num:n, Loc:loc) never fails {
+    pass Operand{ form: form, code: 0i64, num: n, loc: loc };
+};
+
+func:byte_code = int64(Word:w) pure never fails {
+    pick (w) {
+        (Word.B) { pass 0i64; }, (Word.C) { pass 1i64; }, (Word.D) { pass 2i64; }, (Word.E) { pass 3i64; },
+        (Word.H) { pass 4i64; }, (Word.L) { pass 5i64; }, (Word.A) { pass 7i64; },
+        (*) { pass -1i64; }
+    }
+};
+
+func:pair_code = int64(Word:w) pure never fails {
+    pick (w) {
+        (Word.Bc) { pass 0i64; }, (Word.De) { pass 1i64; }, (Word.Hl) { pass 2i64; },
+        (*) { pass -1i64; }
+    }
+};
+
+func:cond_code = int64(Word:w) pure never fails {
+    pick (w) {
+        (Word.Nz) { pass 0i64; }, (Word.Z) { pass 1i64; }, (Word.Nc) { pass 2i64; }, (Word.C) { pass 3i64; },
+        (*) { pass -1i64; }
+    }
+};
+
+// The register that HIGH(pair) or LOW(pair) is.
+func:half_of = Operand(Asm->:a, bool:high, Loc:loc) {
+    Word:pair = a.half;
+    a.half = Word.Nothing;
+    if (pair == Word.Af) {
+        if (!high) { relay refuse_at(a, loc, "F isn't a register that an instruction can name"); }
+        pass raw operand_of(Form.Byte, 7i64, loc);
+    }
+    int64:code = raw pair_code(pair) * 2i64;
+    pass raw operand_of(Form.Byte, is (high) : code : code + 1i64, loc);
+};
+
+func:number_operand = Operand(Asm->:a, Loc:loc) {
+    a.half = Word.Nothing;
+    Token:first = relay look(a, true);
+    Value:v = relay expression(a);
+    if (a.half != Word.Nothing) { pass relay half_of(a, first.word == Word.High, loc); }
+    pass raw with_number(Form.Number, relay as_number(a, v), loc);
+};
+
+// `!cc`, or an expression that begins with a `!`.
+func:not_operand = Operand(Asm->:a, Loc:loc) {
+    int64:times = 0i64;
+    Token:t = relay look(a, true);
+    while (t.tok == Tok.Bang) unbounded {           // to the end of the line at most
+        a.peeked = false;
+        times = times + 1i64;
+        t = relay look(a, true);
+    }
+    if (t.tok == Tok.Keyword && raw cond_code(t.word) >= 0i64) {
+        a.peeked = false;
+        // Each pair of conditions differs in its lowest bit.
+        pass raw operand_of(Form.Cond, raw cond_code(t.word) ^ (times & 1i64), loc);
+    }
+    Value:v = relay after_nots(a, times, loc);
+    pass raw with_number(Form.Number, relay as_number(a, v), loc);
+};
+
+func:close_square = NIL(Asm->:a) { pass relay expect(a, Tok.CloseSquare, "a ]"); };
+
+func:in_square = Operand(Asm->:a, Loc:loc) {
+    Token:t = relay look(a, true);
+    if (t.tok == Tok.OpenSquare) {
+        relay refuse_at(a, loc, "a fragment written in [[ ]] isn't supported: give it a label, and use that");
+    }
+    if (t.tok == Tok.Keyword && raw family(t.word) == Family.Register) {
+        a.peeked = false;
+        Operand:o = raw operand_of(Form.AtHl, 6i64, loc);
+        pick (t.word) {
+            (Word.Hl) {
+                Token:next = relay look(a, false);
+                if (next.tok == Tok.Operator && (next.op == Op.Plus || next.op == Op.Minus)) {
+                    a.peeked = false;
+                    o.form = is (next.op == Op.Plus) : Form.AtHli : Form.AtHld;
+                    next = relay look(a, true);
+                    if (next.tok != Tok.CloseSquare) {
+                        relay refuse_at(a, next.loc, "the SM83 can't add to HL in an address: only [hl], [hl+] and [hl-] exist");
+                    }
+                }
+            },
+            (Word.Hli) { o.form = Form.AtHli; },
+            (Word.Hld) { o.form = Form.AtHld; },
+            (Word.Bc)  { o.form = Form.AtPair; o.code = 0i64; },
+            (Word.De)  { o.form = Form.AtPair; o.code = 1i64; },
+            (Word.C)   { o.form = Form.AtC; },
+            (*) { relay refuse_at(a, t.loc, `the SM83 can't use &{raw text_of(a, t.text)} as an address`); }
+        }
+        relay close_square(a);
+        pass o;
+    }
+    a.plus_c = true;
+    a.found_c = false;
+    Value:v = relay expression(a);
+    a.plus_c = false;
+    Num:n = relay as_number(a, v);
+    if (a.found_c) {
+        a.found_c = false;
+        a.peeked = false;
+        relay close_square(a);
+        if ((relay must_know(a, n, v.loc)) != 0FF00hexi64) { relay refuse_at(a, v.loc, "only $FF00 can be added to C in an address"); }
+        pass raw operand_of(Form.AtHighC, 0i64, loc);
+    }
+    relay close_square(a);
+    pass raw with_number(Form.AtNumber, n, loc);
+};
+
+func:operand = Operand(Asm->:a) {
+    Token:t = relay look(a, true);
+    if (t.tok == Tok.OpenSquare) { a.peeked = false; pass relay in_square(a, t.loc); }
+    if (t.tok == Tok.Bang) { pass relay not_operand(a, t.loc); }
+    if (t.tok != Tok.Keyword || raw family(t.word) != Family.Register) { pass relay number_operand(a, t.loc); }
+    a.peeked = false;
+    if (raw byte_code(t.word) >= 0i64) { pass raw operand_of(Form.Byte, raw byte_code(t.word), t.loc); }
+    if (raw pair_code(t.word) >= 0i64) { pass raw operand_of(Form.Pair, raw pair_code(t.word), t.loc); }
+    if (raw cond_code(t.word) >= 0i64) { pass raw operand_of(Form.Cond, raw cond_code(t.word), t.loc); }
+    if (t.word == Word.Af) { pass raw operand_of(Form.Af, 3i64, t.loc); }
+    if (t.word == Word.Hli || t.word == Word.Hld) {
+        relay refuse_at(a, t.loc, `&{raw text_of(a, t.text)} goes in brackets: [&{raw text_of(a, t.text)}]`);
+    }
+    // SP, and perhaps something added to it.
+    Token:next = relay look(a, false);
+    if (next.tok == Tok.Operator && (next.op == Op.Plus || next.op == Op.Minus)) {
+        a.peeked = false;
+        Num:n = relay number_here(a);
+        if (next.op == Op.Minus) { n = raw one(a, Op.Negate, n); }
+        pass raw with_number(Form.SpAnd, n, next.loc);
+    }
+    pass raw operand_of(Form.Sp, 3i64, t.loc);
+};
+
+// --- saying what's wrong ------------------------------------------------------------------------
+
+func:form_text = string(Operand:o) never fails {
+    fixed string[8]:BYTES = ["b", "c", "d", "e", "h", "l", "[hl]", "a"];
+    fixed string[4]:PAIRS = ["bc", "de", "hl", "sp"];
+    fixed string[4]:CONDS = ["nz", "z", "nc", "c"];
+    pick (o.form) {
+        (Form.Nothing)  { pass ""; },
+        (Form.Byte, Form.AtHl) { pass BYTES[o.code & 7i64] + ""; },
+        (Form.Pair)     { pass PAIRS[o.code & 3i64] + ""; },
+        (Form.Sp)       { pass "sp"; },
+        (Form.Af)       { pass "af"; },
+        (Form.Cond)     { pass CONDS[o.code & 3i64] + ""; },
+        (Form.AtPair)   { pass "[" + PAIRS[o.code & 3i64] + "]"; },
+        (Form.AtHli)    { pass "[hl+]"; },
+        (Form.AtHld)    { pass "[hl-]"; },
+        (Form.AtC)      { pass "[c]"; },
+        (Form.AtHighC)  { pass "[$FF00 + c]"; },
+        (Form.AtNumber) { pass "[n]"; },
+        (Form.Number)   { pass "n"; },
+        (Form.SpAnd)    { pass "sp + n"; }
+    }
+};
+
+// What to write instead, for the slips that are easy to make.
+func:advice = string(Word:w, Operand:x, Operand:y) never fails {
+    if (w == Word.Ld) {
+        if (x.form == Form.AtC || y.form == Form.AtC) { pass ": for the address $FF00 + C it's ldh"; }
+        if (x.form == Form.Pair && y.form == Form.Pair) { pass ": copy the two halves one by one"; }
+        if (x.form == Form.AtHl && y.form == Form.AtHl) { pass ": that opcode is halt"; }
+        if (x.form == Form.AtNumber || x.form == Form.AtPair || x.form == Form.AtHli || x.form == Form.AtHld) {
+            pass ": only A can be stored there"; }
+        if (y.form == Form.AtNumber || y.form == Form.AtPair || y.form == Form.AtHli || y.form == Form.AtHld) {
+            pass ": only A can be loaded from there"; }
+    }
+    if (w == Word.Jp && x.form == Form.AtHl) { pass ": it's jp hl"; }
+    if (w == Word.Jp && y.form == Form.AtHl || w == Word.Jp && y.form == Form.Pair) { pass ": a jump to HL has no condition"; }
+    if (w == Word.Add && x.form == Form.Pair && y.form == Form.Nothing) { pass ": it's add hl, and then the pair"; }
+    if ((w == Word.Push || w == Word.Pop) && x.form == Form.Byte) { pass ": the stack takes pairs of registers"; }
+    if (x.form == Form.Byte && x.code != 7i64 && y.form != Form.Nothing) {
+        pick (w) {
+            (Word.Adc, Word.Add, Word.And, Word.Cp, Word.Or, Word.Sbc, Word.Sub, Word.Xor) { pass ": arithmetic is done in A"; },
+            (*) { }
+        }
+    }
+    pass "";
+};
+
+func:no_such = NIL(Asm->:a, Token:t, Operand:x, Operand:y) {
+    string:s = raw word_text(t.word);
+    string:lower_case = "";
+    for (int64:i in 0i64...s.len) { lower_case = lower_case + raw letter((s.ptr[i] => int64) | 32i64); }
+    if (x.form != Form.Nothing) { lower_case = lower_case + " " + raw form_text(x); }
+    if (y.form != Form.Nothing) { lower_case = lower_case + ", " + raw form_text(y); }
+    string:more = raw advice(t.word, x, y);
+    pass relay refuse_at(a, t.loc, `the SM83 has no "&{lower_case}"&{more}`);
+};
+
+// --- opcodes ---------------------------------------------------------------------------------------
+
+func:code = NIL(Asm->:a, int64:op) { pass relay put(a, op); };
+
+func:code_with = NIL(Asm->:a, int64:op, Operand:o, Fit:fit) {
+    relay put(a, op);
+    pass relay put_value(a, o.num, fit, o.loc);
+};
+
+func:is_byte = bool(Operand:o) pure never fails { pass o.form == Form.Byte || o.form == Form.AtHl; };
+func:is_a = bool(Operand:o) pure never fails { pass o.form == Form.Byte && o.code == 7i64; };
+func:is_hl = bool(Operand:o) pure never fails { pass o.form == Form.Pair && o.code == 2i64; };
+func:is_pair_or_sp = bool(Operand:o) pure never fails { pass o.form == Form.Pair || o.form == Form.Sp; };
+
+// A condition's code, or -1: C is one too, though it came as a register.
+func:cond_in = int64(Operand:o) pure never fails {
+    if (o.form == Form.Cond) { pass o.code; }
+    if (o.form == Form.Byte && o.code == 1i64) { pass 3i64; }
+    pass -1i64;
+};
+
+// ADD ADC SUB SBC AND XOR OR CP, in the order of the opcodes. A can be left out.
+func:arithmetic = bool(Asm->:a, int64:which, Operand:x, Operand:y) {
+    Operand:o = is (y.form == Form.Nothing) : x : y;
+    if (y.form != Form.Nothing && !(raw is_a(x))) { pass false; }
+    if (raw is_byte(o)) { relay code(a, 80hexi64 + which * 8i64 + o.code); pass true; }
+    if (o.form == Form.Number) { relay code_with(a, 0C6hexi64 + which * 8i64, o, Fit.Byte); pass true; }
+    pass false;
+};
+
+func:add = bool(Asm->:a, Operand:x, Operand:y) {
+    if (raw is_hl(x) && raw is_pair_or_sp(y)) { relay code(a, 09hexi64 + y.code * 16i64); pass true; }
+    if (x.form == Form.Sp && y.form == Form.Number) { relay code_with(a, 0E8hexi64, y, Fit.Offset); pass true; }
+    pass relay arithmetic(a, 0i64, x, y);
+};
+
+// INC and DEC: `down` is 1 for DEC.
+func:step_by_one = bool(Asm->:a, int64:down, Operand:x) {
+    if (raw is_byte(x)) { relay code(a, 04hexi64 + x.code * 8i64 + down); pass true; }
+    if (raw is_pair_or_sp(x)) { relay code(a, 03hexi64 + x.code * 16i64 + down * 8i64); pass true; }
+    pass false;
+};
+
+// RLC RRC RL RR SLA SRA SWAP SRL, in the order of the opcodes.
+func:rotate = bool(Asm->:a, int64:which, Operand:x) {
+    if (!(raw is_byte(x))) { pass false; }
+    relay code(a, 0CBhexi64);
+    relay code(a, which * 8i64 + x.code);
+    pass true;
+};
+
+// BIT is 40, RES 80 and SET C0.
+func:one_bit = bool(Asm->:a, int64:base, Operand:x, Operand:y) {
+    if (x.form != Form.Number || !(raw is_byte(y))) { pass false; }
+    relay code(a, 0CBhexi64);
+    relay code(a, base + y.code);
+    relay put_value(a, x.num, Fit.Bit, x.loc);
+    pass true;
+};
+
+// JP and CALL.
+func:go = bool(Asm->:a, int64:always, int64:if_cond, Operand:x, Operand:y) {
+    if (y.form == Form.Nothing && x.form == Form.Number) { relay code_with(a, always, x, Fit.Word); pass true; }
+    int64:c = raw cond_in(x);
+    if (c < 0i64 || y.form != Form.Number) { pass false; }
+    relay code_with(a, if_cond + c * 8i64, y, Fit.Word);
+    pass true;
+};
+
+func:go_near = bool(Asm->:a, Operand:x, Operand:y) {
+    Operand:to = is (y.form == Form.Nothing) : x : y;
+    int64:c = raw cond_in(x);
+    if (to.form != Form.Number || (y.form != Form.Nothing && c < 0i64)) { pass false; }
+    // The distance is from the end of the instruction.
+    Num:from = raw two(a, Op.Plus, relay pc(a), raw number(2i64));
+    to.num = raw two(a, Op.Minus, to.num, from);
+    relay code_with(a, is (y.form == Form.Nothing) : 18hexi64 : 20hexi64 + c * 8i64, to, Fit.Jump);
+    pass true;
+};
+
+func:give_back = bool(Asm->:a, Operand:x) {
+    if (x.form == Form.Nothing) { relay code(a, 0C9hexi64); pass true; }
+    int64:c = raw cond_in(x);
+    if (c < 0i64) { pass false; }
+    relay code(a, 0C0hexi64 + c * 8i64);
+    pass true;
+};
+
+func:push_or_pop = bool(Asm->:a, int64:base, Operand:x) {
+    if (x.form != Form.Pair && x.form != Form.Af) { pass false; }
+    relay code(a, base + x.code * 16i64);
+    pass true;
+};
+
+// The opcode, less 0A for a load of A and 02 for a store, of what's at [BC], [DE], [HL+] or
+// [HL-]; or -1.
+func:through_pair = int64(Operand:o) pure never fails {
+    if (o.form == Form.AtPair) { pass o.code * 16i64; }
+    if (o.form == Form.AtHli) { pass 20hexi64; }
+    if (o.form == Form.AtHld) { pass 30hexi64; }
+    pass -1i64;
+};
+
+func:load = bool(Asm->:a, Operand:x, Operand:y) {
+    if (raw is_byte(x)) {
+        if (raw is_byte(y)) {
+            if (x.form == Form.AtHl && y.form == Form.AtHl) { pass false; }
+            relay code(a, 40hexi64 + x.code * 8i64 + y.code);
+            pass true;
+        }
+        if (y.form == Form.Number) { relay code_with(a, 06hexi64 + x.code * 8i64, y, Fit.Byte); pass true; }
+        if (!(raw is_a(x))) { pass false; }
+        if (raw through_pair(y) >= 0i64) { relay code(a, 0Ahexi64 + raw through_pair(y)); pass true; }
+        if (y.form == Form.AtNumber) { relay code_with(a, 0FAhexi64, y, Fit.Word); pass true; }
+        if (y.form == Form.AtHighC) { relay code(a, 0F2hexi64); pass true; }
+        pass false;
+    }
+    if (raw is_a(y)) {
+        if (raw through_pair(x) >= 0i64) { relay code(a, 02hexi64 + raw through_pair(x)); pass true; }
+        if (x.form == Form.AtNumber) { relay code_with(a, 0EAhexi64, x, Fit.Word); pass true; }
+        if (x.form == Form.AtHighC) { relay code(a, 0E2hexi64); pass true; }
+        pass false;
+    }
+    if (raw is_pair_or_sp(x) && y.form == Form.Number) { relay code_with(a, 01hexi64 + x.code * 16i64, y, Fit.Word); pass true; }
+    if (x.form == Form.Sp && raw is_hl(y)) { relay code(a, 0F9hexi64); pass true; }
+    if (x.form == Form.AtNumber && y.form == Form.Sp) { relay code_with(a, 08hexi64, x, Fit.Word); pass true; }
+    if (raw is_hl(x) && y.form == Form.SpAnd) { relay code_with(a, 0F8hexi64, y, Fit.Offset); pass true; }
+    pass false;
+};
+
+func:load_high = bool(Asm->:a, Operand:x, Operand:y) {
+    if (raw is_a(x)) {
+        if (y.form == Form.AtC || y.form == Form.AtHighC) { relay code(a, 0F2hexi64); pass true; }
+        if (y.form == Form.AtNumber) { relay code_with(a, 0F0hexi64, y, Fit.HighPage); pass true; }
+        pass false;
+    }
+    if (!(raw is_a(y))) { pass false; }
+    if (x.form == Form.AtC || x.form == Form.AtHighC) { relay code(a, 0E2hexi64); pass true; }
+    if (x.form == Form.AtNumber) { relay code_with(a, 0E0hexi64, x, Fit.HighPage); pass true; }
+    pass false;
+};
+
+// LDI and LDD: `up` is 20 or 30.
+func:load_and_step = bool(Asm->:a, int64:up, Operand:x, Operand:y) {
+    if (raw is_a(x) && y.form == Form.AtHl) { relay code(a, 0Ahexi64 + up); pass true; }
+    if (x.form == Form.AtHl && raw is_a(y)) { relay code(a, 02hexi64 + up); pass true; }
+    pass false;
+};
+
+func:encode = bool(Asm->:a, Word:w, Operand:x, Operand:y) {
+    // Those with nothing after them.
+    int64:alone = pick (w) {
+        (Word.Nop) { give 00hexi64; }, (Word.Rlca) { give 07hexi64; }, (Word.Rrca) { give 0Fhexi64; },
+        (Word.Rla) { give 17hexi64; }, (Word.Rra) { give 1Fhexi64; }, (Word.Daa) { give 27hexi64; },
+        (Word.Cpl) { give 2Fhexi64; }, (Word.Scf) { give 37hexi64; }, (Word.Ccf) { give 3Fhexi64; },
+        (Word.Halt) { give 76hexi64; }, (Word.Reti) { give 0D9hexi64; }, (Word.Di) { give 0F3hexi64; },
+        (Word.Ei) { give 0FBhexi64; }, (*) { give -1i64; }
+    };
+    if (alone >= 0i64) {
+        if (x.form != Form.Nothing && !(w == Word.Cpl && raw is_a(x) && y.form == Form.Nothing)) { pass false; }
+        relay code(a, alone);
+        pass true;
+    }
+    bool:single = y.form == Form.Nothing;
+    pick (w) {
+        (Word.Add)  { pass relay add(a, x, y); },
+        (Word.Adc)  { pass relay arithmetic(a, 1i64, x, y); },
+        (Word.Sub)  { pass relay arithmetic(a, 2i64, x, y); },
+        (Word.Sbc)  { pass relay arithmetic(a, 3i64, x, y); },
+        (Word.And)  { pass relay arithmetic(a, 4i64, x, y); },
+        (Word.Xor)  { pass relay arithmetic(a, 5i64, x, y); },
+        (Word.Or)   { pass relay arithmetic(a, 6i64, x, y); },
+        (Word.Cp)   { pass relay arithmetic(a, 7i64, x, y); },
+        (Word.Bit)  { pass relay one_bit(a, 40hexi64, x, y); },
+        (Word.Res)  { pass relay one_bit(a, 80hexi64, x, y); },
+        (Word.Set)  { pass relay one_bit(a, 0C0hexi64, x, y); },
+        (Word.Ld)   { pass relay load(a, x, y); },
+        (Word.Ldh)  { pass relay load_high(a, x, y); },
+        (Word.Ldi)  { pass relay load_and_step(a, 20hexi64, x, y); },
+        (Word.Ldd)  { pass relay load_and_step(a, 30hexi64, x, y); },
+        (Word.Jr)   { pass relay go_near(a, x, y); },
+        (Word.Call) { pass relay go(a, 0CDhexi64, 0C4hexi64, x, y); },
+        (Word.Jp)   {
+            if (raw is_hl(x) && single) { relay code(a, 0E9hexi64); pass true; }
+            pass relay go(a, 0C3hexi64, 0C2hexi64, x, y);
+        },
+        (*) { }
+    }
+    if (!single) { pass false; }
+    pick (w) {
+        (Word.Inc)  { pass relay step_by_one(a, 0i64, x); },
+        (Word.Dec)  { pass relay step_by_one(a, 1i64, x); },
+        (Word.Rlc)  { pass relay rotate(a, 0i64, x); },
+        (Word.Rrc)  { pass relay rotate(a, 1i64, x); },
+        (Word.Rl)   { pass relay rotate(a, 2i64, x); },
+        (Word.Rr)   { pass relay rotate(a, 3i64, x); },
+        (Word.Sla)  { pass relay rotate(a, 4i64, x); },
+        (Word.Sra)  { pass relay rotate(a, 5i64, x); },
+        (Word.Swap) { pass relay rotate(a, 6i64, x); },
+        (Word.Srl)  { pass relay rotate(a, 7i64, x); },
+        (Word.Ret)  { pass relay give_back(a, x); },
+        (Word.Pop)  { pass relay push_or_pop(a, 0C1hexi64, x); },
+        (Word.Push) { pass relay push_or_pop(a, 0C5hexi64, x); },
+        (Word.Rst)  {
+            if (x.form != Form.Number) { pass false; }
+            relay code(a, 0C7hexi64);
+            relay put_value(a, x.num, Fit.Vector, x.loc);
+            pass true;
+        },
+        // The second byte is skipped, and is 0 unless it's given.
+        (Word.Stop) {
+            if (x.form == Form.Nothing) { relay code(a, 10hexi64); relay code(a, 0i64); pass true; }
+            if (x.form != Form.Number) { pass false; }
+            relay code_with(a, 10hexi64, x, Fit.Byte);
+            pass true;
+        },
+        (*) { pass false; }
+    }
+};
+
+// After a mnemonic, which has been taken.
+pub func:instruction = NIL(Asm->:a, Token:t) {
+    Operand:x = raw operand_of(Form.Nothing, 0i64, t.loc);
+    Operand:y = x;
+    relay need_rom(a);
+    Token:next = relay look(a, true);
+    if (next.tok != Tok.End && next.tok != Tok.Join) {
+        x = relay operand(a);
+        if (relay took(a, Tok.Comma)) { y = relay operand(a); }
+    }
+    if (!(relay encode(a, t.word, x, y))) { relay no_such(a, t, x, y); }
+    pass NIL;
+};

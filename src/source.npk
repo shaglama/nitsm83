@@ -1,0 +1,461 @@
+// The source, line by line: labels, and which directive or instruction each line is.
+
+mod:source;
+
+use "./arith.npk".*;
+use "./blocks.npk".*;
+use "./charmap.npk".*;
+use "./chars.npk".*;
+use "./data.npk".*;
+use "./emit.npk".*;
+use "./expr.npk".*;
+use "./format.npk".*;
+use "./instructions.npk".*;
+use "./lexer.npk".*;
+use "./names.npk".*;
+use "./reader.npk".*;
+use "./sections.npk".*;
+use "./state.npk".*;
+use "./values.npk".*;
+use "./words.npk".*;
+use "../.nitpick/lib/nio.npk".*;
+
+// --- messages from the source ---------------------------------------------------------------
+
+func:print = NIL(Asm->:a, bool:alone) {
+    Token:first = relay look(a, true);
+    if (first.tok == Tok.End && !alone) { relay refuse_at(a, first.loc, "PRINT needs something to print"); }
+    while (true) unbounded {                    // to the end of the line at most
+        Token:t = relay look(a, true);
+        if (t.tok == Tok.End) { pass NIL; }
+        Value:v = relay expression(a);
+        if (v.is_text) { relay nio_put(@a.out, raw text_of(a, v.text)); }
+        else {
+            int64:n = relay must_know(a, relay as_number(a, v), v.loc);
+            int64:from = raw begin_text(a);
+            relay add_number(a, raw plain_format(), n, a.settings.precision);
+            relay nio_put(@a.out, raw text_of(a, raw end_text(a, from)));
+        }
+        if (!(relay took(a, Tok.Comma))) { pass NIL; }
+    }
+    pass NIL;
+};
+
+pub func:claim_failed = NIL(Asm->:a, Severity:severity, Span:message, Loc:loc) {
+    string:what = is (message.len > 0i64) : raw text_of(a, message) : "this isn't so";
+    pick (severity) {
+        (Severity.Warn)  { relay warn_at(a, loc, what); },
+        (Severity.Fail)  { relay error_at(a, loc, what); },
+        (Severity.Fatal) { relay error_at(a, loc, what); fail GaveUp; }
+    }
+    pass NIL;
+};
+
+// ASSERT and STATIC_ASSERT, which has to be known now.
+func:claim = NIL(Asm->:a, bool:now, Loc:loc) {
+    Severity:severity = Severity.Fail;
+    Token:t = relay look(a, true);
+    if (t.tok == Tok.Keyword && (t.word == Word.Warn || t.word == Word.Fail || t.word == Word.Fatal)) {
+        a.peeked = false;
+        if (t.word == Word.Warn) { severity = Severity.Warn; }
+        if (t.word == Word.Fatal) { severity = Severity.Fatal; }
+        relay expect(a, Tok.Comma, "a comma");
+    }
+    Value:v = relay expression(a);
+    Num:n = relay as_number(a, v);
+    Span:message = raw nothing();
+    if (relay took(a, Tok.Comma)) { message = relay text_here(a); }
+    if (now) { discard(relay must_know(a, n, v.loc)); }
+    if (!n.known) { drop list_push(@a.checks, Check{ node: n.node, severity: severity, message: message, loc: loc }); pass NIL; }
+    if (n.value == 0i64) { relay want_end(a); relay claim_failed(a, severity, message, loc); }
+    pass NIL;
+};
+
+// --- options -----------------------------------------------------------------------------------
+
+func:option_number = int64(Asm->:a, Span:s) {
+    int64:from = s.at;
+    int64:stop = s.at + s.len;
+    int64:base = 10i64;
+    if (s.len > 1i64 && a.pool[from] == 36u8) { base = 16i64; from = from + 1i64; }
+    else if (s.len > 2i64 && a.pool[from] == 48u8 && raw upper(a.pool[from + 1i64] => int64) == 88i64) { base = 16i64; from = from + 2i64; }
+    int64:v = 0i64;
+    if (from == stop) { v = -1i64; }
+    for (int64:i in from...stop) {
+        int64:d = raw digit(a.pool[i] => int64);
+        if (d < 0i64 || d >= base || v < 0i64 || v > 100000i64) { v = -1i64; }
+        else { v = v * base + d; }
+    }
+    if (v < 0i64) { relay refuse(a, `"&{raw text_of(a, s)}" isn't a number for this option`); }
+    pass v;
+};
+
+pub func:option = NIL(Asm->:a, Span:written) {
+    Span:s = written;
+    if (s.len > 0i64 && a.pool[s.at] == 45u8) { s = raw part(s, 1i64, s.len); }
+    if (s.len == 0i64) { relay refuse(a, "an option belongs here"); }
+    int64:which = a.pool[s.at] => int64;
+    int64:from = 1i64;
+    while (from < s.len && raw is_blank(a.pool[s.at + from] => int64)) decreases s.len - from { from = from + 1i64; }
+    Span:rest = raw part(s, from, s.len);
+    pick (which) {
+        (98i64) {                               // b
+            if (rest.len != 2i64) { relay refuse(a, "OPT b takes two characters, for 0 and 1"); }
+            a.settings.binary_digits = ((a.pool[rest.at] => int64) << 8i64) | (a.pool[rest.at + 1i64] => int64);
+        },
+        (103i64) {                              // g
+            if (rest.len != 4i64) { relay refuse(a, "OPT g takes four characters, for 0 to 3"); }
+            int64:v = 0i64;
+            for (int64:i in 0i64...4i64) { v = v * 256i64 + (a.pool[rest.at + i] => int64); }
+            a.settings.gfx_digits = v;
+        },
+        (112i64) {                              // p
+            int64:v = relay option_number(a, rest);
+            if (v > 255i64) { relay refuse(a, "OPT p takes a byte"); }
+            a.settings.pad = v;
+        },
+        (81i64) {                               // Q
+            if (rest.len > 0i64 && a.pool[rest.at] == 46u8) { rest = raw part(rest, 1i64, rest.len); }
+            int64:v = relay option_number(a, rest);
+            if (v < 1i64 || v > 31i64) { relay refuse(a, "a fixed-point number has 1 to 31 fraction bits"); }
+            a.settings.precision = v;
+        },
+        // Which of RGBASM's warnings to give, and how deep to go: neither changes a byte.
+        (87i64, 114i64) { },
+        (*) { relay refuse(a, `there is no option "&{raw text_of(a, s)}" here: b, g, p and Q are the ones that can change`); }
+    }
+    pass NIL;
+};
+
+func:options = NIL(Asm->:a) {
+    a.peeked = false;
+    while (true) unbounded {                    // to the end of the line at most
+        relay skip_space(a);
+        int64:from = raw begin_text(a);
+        int64:solid = from;
+        int64:c = relay peek(a);
+        while (!(raw ends_line(c)) && c != COMMA && c != SEMICOLON) unbounded {     // as above
+            drop add_char(a, c);
+            drop skip(a);
+            if (!(raw is_blank(c))) { solid = a.scratch.count; }
+            c = relay peek(a);
+        }
+        drop list_truncate(@a.scratch, solid);
+        relay option(a, raw end_text(a, from));
+        if (c != COMMA) { pass NIL; }
+        drop skip(a);
+    }
+    pass NIL;
+};
+
+func:push_options = NIL(Asm->:a) {
+    drop list_push(@a.pushed_settings, a.settings);
+    Token:t = relay look(a, false);
+    if (t.tok != Tok.End) {
+        // It has been read as a word, but all of it is on this line and starts there.
+        a.top.pos = is (a.top.kind == Kind.Paste) : a.top.pos : t.loc.at;
+        relay options(a);
+    }
+    pass NIL;
+};
+
+// --- directives ----------------------------------------------------------------------------------------
+
+// After a directive's name. True if it went on to other lines by itself.
+func:directive = bool(Asm->:a, Token:t) {
+    pick (t.word) {
+        (Word.Section)    { relay section(a, t.loc); },
+        (Word.EndSection) { relay end_the_section(a); },
+        (Word.PushS)      { relay push_section(a, t.loc); },
+        (Word.PopS)       { relay pop_section(a); },
+        (Word.Load)       { relay load(a, t.loc); },
+        (Word.EndL)       { relay end_the_load(a); },
+        (Word.Union)      { relay union_begins(a, t.loc); },
+        (Word.NextU)      { relay union_goes_on(a); },
+        (Word.EndU)       { relay union_ends(a); },
+        (Word.Align)      { relay align(a, t.loc); },
+        (Word.Def)        { relay def(a, false, false); },
+        (Word.Redef)      { relay def(a, true, false); },
+        (Word.RsReset)    { a.rs = 0i64; },
+        (Word.RsSet)      { a.rs = relay known_here(a); },
+        (Word.Export)     { relay export(a); },
+        (Word.Purge)      { relay purge(a); },
+        (Word.CharMap)    { relay char_map(a); },
+        (Word.NewCharMap) { relay new_char_map(a); },
+        (Word.SetCharMap) { relay set_char_map(a); },
+        (Word.PushC)      { relay push_char_map(a); },
+        (Word.PopC)       { relay pop_char_map(a); },
+        (Word.Print)      { relay print(a, false); },
+        (Word.PrintLn)    { relay print(a, true); relay nio_put(@a.out, "\n"); },
+        (Word.Assert)     { relay claim(a, false, t.loc); },
+        (Word.StaticAssert) { relay claim(a, true, t.loc); },
+        (Word.Warn)       {
+            Span:s = relay text_here(a);
+            relay want_end(a);
+            relay warn_at(a, t.loc, raw text_of(a, s));
+        },
+        (Word.Fail)       {
+            Span:s = relay text_here(a);
+            relay want_end(a);
+            relay claim_failed(a, Severity.Fatal, s, t.loc);
+        },
+        (Word.Opt)        { relay options(a); },
+        (Word.PushO)      { relay push_options(a); },
+        (Word.PopO)       {
+            if (a.pushed_settings.count == 0i64) { relay refuse(a, "no PUSHO is waiting for this"); }
+            a.settings = raw list_pop(@a.pushed_settings);
+        },
+        (Word.Shift)      { relay shift(a); },
+        (Word.EndC)       { relay end_if(a); },
+        (Word.If)         { pass relay begin_if(a, t.loc); },
+        (Word.ElIf)       { pass relay else_if(a); },
+        (Word.Else)       { pass relay otherwise(a); },
+        (Word.Include)    { pass relay include(a, t.loc); },
+        (Word.Macro)      { pass relay define_macro(a, t.loc); },
+        (Word.Rept)       { pass relay repeat(a, t.loc); },
+        (Word.For)        { pass relay for_each(a, t.loc); },
+        (Word.Break)      { pass relay leave_loop(a); },
+        (Word.EndR)       { relay refuse_at(a, t.loc, "no REPT or FOR is waiting for this ENDR"); },
+        (Word.EndM)       { relay refuse_at(a, t.loc, "no MACRO is waiting for this ENDM"); },
+        (*) { relay refuse_at(a, t.loc, `"&{raw text_of(a, t.text)}" can't begin a line`); }
+    }
+    pass false;
+};
+
+// An instruction or data, if that's what the word begins.
+func:makes_bytes = bool(Asm->:a, Token:t) {
+    if (raw family(t.word) == Family.Instruction) { relay instruction(a, t); pass true; }
+    pick (t.word) {
+        (Word.Db) { relay values(a, Fit.Byte); },
+        (Word.Dw) { relay values(a, Fit.Word); },
+        (Word.Dl) { relay values(a, Fit.Long); },
+        (Word.Ds) { relay space(a, t.loc); },
+        (Word.IncBin) { relay binary_file(a, t.loc); },
+        (*) { pass false; }
+    }
+    pass true;
+};
+
+func:keyword_line = bool(Asm->:a, Token:first) {
+    Token:t = first;
+    if (!(relay makes_bytes(a, t))) { pass relay directive(a, t); }
+    // Others can follow on the same line, after a `::`.
+    while (relay took(a, Tok.Join)) unbounded {         // to the end of the line at most
+        t = relay take(a, true);
+        bool:fine = false;
+        if (t.tok == Tok.Keyword) { fine = relay makes_bytes(a, t); }
+        if (!fine) { relay refuse_at(a, t.loc, `an instruction or data belongs after ::, not &{raw shown(a, t)}`); }
+    }
+    pass false;
+};
+
+// --- a name that begins a line --------------------------------------------------------------------------
+
+struct:Old = { string:was; string:now; };
+
+// What older versions of RGBASM and other assemblers have, and what to write instead.
+func:modern = string(Asm->:a, Span:name) never fails {
+    fixed string[36]:OLD = [
+        "GLOBAL", "labels in other files are found by themselves; to share one, use EXPORT",
+        "GLOBL", "labels in other files are found by themselves; to share one, use EXPORT",
+        "IMPORT", "labels in other files are found by themselves",
+        "XREF", "labels in other files are found by themselves",
+        "XDEF", "use EXPORT",
+        "PRINTT", "use PRINT",
+        "PRINTV", "use PRINT",
+        "PRINTI", "use PRINT STRFMT(\"%d\", ...)",
+        "PRINTF", "use PRINT STRFMT(\"%f\", ...)",
+        "LDHL", "use ld hl, sp + n",
+        "LDIO", "use ldh",
+        "ENDIF", "use ENDC",
+        "ELSEIF", "use ELIF",
+        "ORG", "say where the code goes in its SECTION: SECTION \"name\", ROM0[$150]",
+        "BYTE", "use DB",
+        "WORD", "use DW",
+        "EQU", "it's DEF name EQU value",
+        "REPEAT", "use REPT"
+    ];
+    for (int64:i in 0i64...18i64) {
+        if (raw spells(a, name, OLD[i * 2i64])) { pass OLD[i * 2i64 + 1i64] + ""; }
+    }
+    pass "";
+};
+
+func:unknown_name = NIL(Asm->:a, Span:name, Loc:loc) {
+    string:written = raw text_of(a, name);
+    string:now = raw modern(a, name);
+    if (now.len > 0i64) { relay refuse_at(a, loc, `"&{written}" isn't used here: &{now}`); }
+    Token:t = relay look(a, false);
+    if (t.tok == Tok.Becomes || t.tok == Tok.Compound) {
+        relay refuse_at(a, loc, `to give "&{written}" a value, write DEF &{written} = ...`);
+    }
+    if (t.tok == Tok.Keyword) {
+        pick (t.word) {
+            (Word.Equ, Word.Equs, Word.Rb, Word.Rw, Word.Rl) {
+                relay refuse_at(a, loc, `to define "&{written}", write DEF &{written} &{raw word_text(t.word)} ...`);
+            },
+            (Word.Set)   { relay refuse_at(a, loc, `to give "&{written}" a value, write DEF &{written} = ...`); },
+            (Word.Macro) { relay refuse_at(a, loc, `to define the macro "&{written}", write MACRO &{written}`); },
+            (*) { }
+        }
+    }
+    string:more = is (loc.at == loc.line_at) : ": if it's a label, it needs a : after it" : "";
+    pass relay refuse_at(a, loc, `there is no instruction, directive or macro "&{written}"&{more}`);
+};
+
+func:has_dot = bool(Asm->:a, Span:name) never fails {
+    for (int64:i in 0i64...name.len) { if (a.pool[name.at + i] == 46u8) { pass true; } }
+    pass false;
+};
+
+func:define_nearby = NIL(Asm->:a) {
+    if (a.place.section < 0i32) { relay refuse(a, "a label has to be in a SECTION, and none has begun"); }
+    relay place_label(a, raw nearby_symbol(a, a.nearby_seen), a.here);
+    a.nearby_seen = a.nearby_seen + 1i64;
+    pass NIL;
+};
+
+func:second_label = NIL(Asm->:a, Loc:loc) { pass relay refuse_at(a, loc, "a second label goes on a line of its own"); };
+
+func:mark_and_peek = int64(Asm->:a) {
+    relay skip_space(a);
+    pass relay peek(a);
+};
+
+// One line, or as much of it as can be read. True if what follows is a new line already.
+func:statement = bool(Asm->:a) {
+    bool:labelled = false;
+    while (true) unbounded {                    // each turn takes a label, or pastes, which counts
+        int64:c = relay mark_and_peek(a);
+        Loc:loc = a.here;
+        if (raw ends_line(c) || c == SEMICOLON) { pass false; }
+        if (c == COLON && !(raw precedes(a, COLON))) {
+            drop skip(a);
+            if (labelled) { relay second_label(a, loc); }
+            relay define_nearby(a);
+            labelled = true;
+            continue;
+        }
+        bool:as_is = c == HASH && !(raw precedes(a, QUOTE));
+        if (!as_is && !(raw starts_name(c)) && c != DOT) {
+            Token:t = relay look(a, true);
+            relay refuse_at(a, t.loc, `a line can't begin with &{raw shown(a, t)}`);
+        }
+        if (as_is) { drop skip(a); }
+        Span:name = relay read_name(a);
+        if (name.len == 0i64) { relay refuse_at(a, loc, "a name belongs after a #"); }
+        Word:word = is (as_is) : Word.Nothing : raw word_of(a, name);
+        bool:colon = relay peek(a) == COLON;
+        if (word != Word.Nothing) {
+            if (colon && !(raw precedes(a, COLON))) {
+                relay refuse_at(a, loc, `"&{raw text_of(a, name)}" is a reserved word, so a label can't have it as its name`);
+            }
+            pass relay keyword_line(a, Token{ tok: Tok.Keyword, word: word, value: 0i64, op: Op.Number, text: name, loc: loc });
+        }
+        if (colon || raw has_dot(a, name)) {
+            if (labelled) { relay second_label(a, loc); }
+            labelled = true;
+            bool:exported = false;
+            if (colon) {
+                drop skip(a);
+                if (relay peek(a) == COLON) { drop skip(a); exported = true; }
+            }
+            relay define_label(a, name, exported, loc);
+            continue;
+        }
+        int32:index = raw find(a, name);
+        What:what = is (index < 0i32) : What.Unknown : a.symbols[(is (index < 0i32) : 0i32 : index) => int64].what;
+        if (what == What.Text && !as_is) { relay paste(a, a.symbols[index => int64].text); continue; }
+        if (what == What.Macro) { pass relay run_macro(a, index, loc); }
+        relay unknown_name(a, name, loc);
+    }
+    pass false;
+};
+
+// --- all of it ----------------------------------------------------------------------------------------------
+
+func:line = NIL(Asm->:a) {
+    if (relay statement(a)) { pass NIL; }
+    relay want_end(a);
+    pass relay leave_line(a);
+};
+
+// A line that something was wrong with is left where it is, and the next one is read.
+func:recover = NIL(Asm->:a) {
+    if (a.errors >= a.most_errors) { fail GaveUp; }
+    drop list_clear(@a.scratch);
+    a.half = Word.Nothing;
+    a.plus_c = false;
+    a.found_c = false;
+    a.pastes = 0i64;
+    pass relay leave_line(a);
+};
+
+func:lines = NIL(Asm->:a) {
+    while (true) unbounded {                    // to the end of the source, which can go on forever by itself
+        a.peeked = false;
+        a.expanding = true;
+        a.pastes = 0i64;
+        int64:c = relay peek(a);
+        if (c == NONE) {
+            if (!(relay end_frame(a))) { pass NIL; }
+            continue;
+        }
+        Result<NIL>:r = line(a);
+        if (r.is_error) {
+            Error:e = r.err;
+            pick (e) {
+                (Refused) { relay recover(a); },
+                (*)       { fail e; }
+            }
+        }
+    }
+    pass NIL;
+};
+
+// Forgets everything that belongs to one source file, and defines what each begins with.
+func:start = NIL(Asm->:a) never fails {
+    drop clear_slots(a, 4096i64);
+    drop clear_maps(a);
+    drop list_clear(@a.nearby);
+    a.nearby_seen = 0i64;
+    a.uniques = 0i64;
+    a.rs = 0i64;
+    a.settings = a.first_settings;
+    drop list_clear(@a.pushed_settings);
+    drop list_clear(@a.places);
+    a.place = raw no_place();
+    a.here = raw no_loc();
+    // Sources that ask for a version of RGBASM get the one whose manual this follows.
+    drop define_number(a, "__RGBDS_MAJOR__", 1i64);
+    drop define_number(a, "__RGBDS_MINOR__", 0i64);
+    drop define_number(a, "__RGBDS_PATCH__", 4i64);
+    drop define_text(a, "__RGBDS_VERSION__", "v1.0.4");
+    drop define_number(a, "__NITSM83__", 1i64);
+    for (int64:i in 0i64...a.defines.count) {
+        string:d = a.defines[i] + "";
+        int64:equals = 0i64;
+        while (equals < d.len && d.ptr[equals] != 61u8) decreases d.len - equals { equals = equals + 1i64; }
+        string:name = string_slice(d, 0i64, equals) ?| "";
+        if (equals < d.len) { drop define_text(a, name, string_slice(d, equals + 1i64, d.len) ?| ""); }
+        else { drop define_text(a, name, "1"); }
+    }
+    pass NIL;
+};
+
+// Assembles a file, whose name and content are given, after those before it.
+pub func:assemble = NIL(Asm->:a, Span:path, Span:content) {
+    drop start(a);
+    drop begin_file(a, path, content);
+    int64:i = a.before.count;
+    while (i > 0i64) decreases i {
+        i = i - 1i64;
+        relay include_before(a, raw keep(a, a.before[i]));
+    }
+    relay lines(a);
+    relay end_section(a);
+    a.here = raw no_loc();
+    if (a.places.count > 0i64) { relay warn_at(a, a.here, "a PUSHS has no POPS"); }
+    a.file_number = a.file_number + 1i32;
+    pass NIL;
+};

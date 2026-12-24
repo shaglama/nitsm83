@@ -1,0 +1,72 @@
+// The characters the assembler looks for, by name, and questions about them.
+//
+// A character is an `int64`: a byte of the source, or NONE where there isn't one.
+
+mod:chars;
+
+pub fixed int64:NONE = -1i64;
+pub fixed int64:TAB = 9i64;
+pub fixed int64:NEWLINE = 10i64;
+pub fixed int64:RETURN = 13i64;
+pub fixed int64:SPACE = 32i64;
+pub fixed int64:BANG = 33i64;
+pub fixed int64:QUOTE = 34i64;
+pub fixed int64:HASH = 35i64;
+pub fixed int64:DOLLAR = 36i64;
+pub fixed int64:PERCENT = 37i64;
+pub fixed int64:AMPERSAND = 38i64;
+pub fixed int64:APOSTROPHE = 39i64;
+pub fixed int64:OPEN = 40i64;
+pub fixed int64:CLOSE = 41i64;
+pub fixed int64:STAR = 42i64;
+pub fixed int64:PLUS = 43i64;
+pub fixed int64:COMMA = 44i64;
+pub fixed int64:MINUS = 45i64;
+pub fixed int64:DOT = 46i64;
+pub fixed int64:SLASH = 47i64;
+pub fixed int64:ZERO = 48i64;
+pub fixed int64:NINE = 57i64;
+pub fixed int64:COLON = 58i64;
+pub fixed int64:SEMICOLON = 59i64;
+pub fixed int64:LESS = 60i64;
+pub fixed int64:EQUALS = 61i64;
+pub fixed int64:GREATER = 62i64;
+pub fixed int64:QUESTION = 63i64;
+pub fixed int64:AT = 64i64;
+pub fixed int64:OPEN_SQUARE = 91i64;
+pub fixed int64:BACKSLASH = 92i64;
+pub fixed int64:CLOSE_SQUARE = 93i64;
+pub fixed int64:CARET = 94i64;
+pub fixed int64:UNDERSCORE = 95i64;
+pub fixed int64:BACKTICK = 96i64;
+pub fixed int64:OPEN_BRACE = 123i64;
+pub fixed int64:BAR = 124i64;
+pub fixed int64:CLOSE_BRACE = 125i64;
+pub fixed int64:TILDE = 126i64;
+
+pub func:is_blank = bool(int64:c) pure never fails { pass c == SPACE || c == TAB; };
+
+pub func:ends_line = bool(int64:c) pure never fails { pass c == NEWLINE || c == RETURN || c == NONE; };
+
+pub func:is_digit = bool(int64:c) pure never fails { pass c >= ZERO && c <= NINE; };
+
+pub func:upper = int64(int64:c) pure never fails { pass is (c >= 97i64 && c <= 122i64) : c - 32i64 : c; };
+pub func:lower = int64(int64:c) pure never fails { pass is (c >= 65i64 && c <= 90i64) : c + 32i64 : c; };
+
+pub func:is_letter = bool(int64:c) pure never fails { pass raw upper(c) >= 65i64 && raw upper(c) <= 90i64; };
+
+pub func:starts_name = bool(int64:c) pure never fails { pass raw is_letter(c) || c == UNDERSCORE; };
+
+// A name can have `#`, `$` and `@` in it too, but not first.
+pub func:in_name = bool(int64:c) pure never fails {
+    pass raw starts_name(c) || raw is_digit(c) || c == HASH || c == DOLLAR || c == AT;
+};
+
+// What a digit is worth in any base up to 16, or -1.
+pub func:digit = int64(int64:c) pure never fails
+    ensures result >= -1i64 && result < 16i64 {
+    if (raw is_digit(c)) { pass c - ZERO; }
+    int64:u = raw upper(c);
+    if (u >= 65i64 && u <= 70i64) { pass u - 55i64; }
+    pass -1i64;
+};

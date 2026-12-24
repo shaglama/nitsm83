@@ -1,0 +1,78 @@
+// DB, DW, DL, DS and INCBIN: bytes that are written out.
+
+mod:data;
+
+use "./charmap.npk".*;
+use "./emit.npk".*;
+use "./expr.npk".*;
+use "./files.npk".*;
+use "./lexer.npk".*;
+use "./sections.npk".*;
+use "./state.npk".*;
+use "./values.npk".*;
+use "./words.npk".*;
+
+func:no_more = bool(Asm->:a) {
+    Token:t = relay look(a, true);
+    pass t.tok == Tok.End || t.tok == Tok.Join;
+};
+
+// DB, DW and DL. With nothing after it, each only takes up space.
+pub func:values = NIL(Asm->:a, Fit:fit) {
+    if (relay no_more(a)) { pass relay reserve(a, raw fit_size(fit)); }
+    relay need_rom(a);
+    while (true) unbounded {                    // to the end of the line at most
+        Value:v = relay expression(a);
+        if (v.is_text) {
+            List<int64>:numbers = raw list_init::<int64>(16i64);
+            drop convert(a, v.text, @numbers);
+            for (int64:i in 0i64...numbers.count) { relay put_value(a, raw number(numbers[i]), fit, v.loc); }
+        } else { relay put_value(a, relay as_number(a, v), fit, v.loc); }
+        // A comma can be the last thing on the line.
+        if (!(relay took(a, Tok.Comma)) || relay no_more(a)) { pass NIL; }
+    }
+    pass NIL;
+};
+
+pub func:space = NIL(Asm->:a, Loc:loc) {
+    Token:t = relay look(a, true);
+    int64:count = 0i64;
+    if (t.tok == Tok.Keyword && t.word == Word.Align) {
+        a.peeked = false;
+        count = relay space_to_align(a, loc);
+    } else { count = relay known_here(a); }
+    if (!(relay took(a, Tok.Comma)) || relay no_more(a)) { pass relay reserve(a, count); }
+    relay need_rom(a);
+    if (count < 0i64 || count > 800000hexi64) { relay refuse_at(a, loc, `space can't be &{count} bytes long`); }
+    List<Num>:filler = raw list_init::<Num>(4i64);
+    while (true) unbounded {                    // to the end of the line at most
+        drop list_push(@filler, relay number_here(a));
+        if (!(relay took(a, Tok.Comma)) || relay no_more(a)) { break; }
+    }
+    for (int64:i in 0i64...count) { relay put_value(a, filler[i % filler.count], Fit.Byte, loc); }
+    pass NIL;
+};
+
+pub func:binary_file = NIL(Asm->:a, Loc:loc) {
+    Span:name = relay text_here(a);
+    int64:from = 0i64;
+    int64:count = -1i64;
+    if (relay took(a, Tok.Comma)) {
+        from = relay known_here(a);
+        if (relay took(a, Tok.Comma)) {
+            count = relay known_here(a);
+            if (count < 0i64) { relay refuse_at(a, loc, `a piece of a file can't be &{count} bytes long`); }
+        }
+    }
+    relay need_rom(a);
+    Span:content = relay load_file(a, name, loc);
+    if (from < 0i64 || from > content.len) {
+        relay refuse_at(a, loc, `"&{raw text_of(a, name)}" has &{content.len} bytes, and this starts at &{from}`);
+    }
+    if (count < 0i64) { count = content.len - from; }
+    if (count > content.len - from) {
+        relay refuse_at(a, loc, `"&{raw text_of(a, name)}" has &{content.len} bytes, and this goes on to &{from + count}`);
+    }
+    for (int64:i in 0i64...count) { relay put(a, a.pool[content.at + from + i] => int64); }
+    pass NIL;
+};

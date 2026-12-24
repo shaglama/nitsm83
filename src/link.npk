@@ -1,0 +1,182 @@
+// After the last line: joining the source files, and filling in what had to wait.
+
+mod:link;
+
+use "./arith.npk".*;
+use "./emit.npk".*;
+use "./layout.npk".*;
+use "./regions.npk".*;
+use "./source.npk".{claim_failed};
+use "./state.npk".*;
+
+// --- names from other files --------------------------------------------------------------------
+
+func:file_name = string(Asm->:a, Loc:loc) never fails {
+    if (loc.trace < 0i32) { pass "the command line"; }
+    pass `&{raw text_of(a, a.traces[loc.trace => int64].file)}:&{loc.line}`;
+};
+
+// Every name that's used in one file and exported by another gets its value.
+pub func:join_files = NIL(Asm->:a) {
+    a.file_number = -1i32;
+    int64:size = 1024i64;
+    while (size < a.symbols.count * 2i64) decreases a.symbols.count * 2i64 - size { size = size * 2i64; }
+    drop clear_slots(a, size);
+    int64:count = a.symbols.count;
+    for (int64:i in 0i64...count) {
+        Symbol:s = a.symbols[i];
+        if (!s.exported) { continue; }
+        if (s.what == What.Unknown) {
+            relay warn_at(a, s.loc, `"&{raw text_of(a, s.name)}" is exported, and isn't defined`);
+            continue;
+        }
+        int32:there = raw find(a, s.name);
+        if (there >= 0i32) {
+            Loc:other = a.symbols[there => int64].loc;
+            relay error_at(a, s.loc, `"&{raw text_of(a, s.name)}" is exported by two files, and the other is at &{raw file_name(a, other)}`);
+            continue;
+        }
+        drop list_push(@a.symbols, s);
+        drop put_slot(a, (a.symbols.count - 1i64) =>! int32);
+    }
+    for (int64:i in 0i64...count) {
+        Symbol:s = a.symbols[i];
+        if (s.what != What.Unknown || s.name.len == 0i64) { continue; }
+        int32:there = raw find(a, s.name);
+        if (there < 0i32) { continue; }
+        Symbol:from = a.symbols[there => int64];
+        a.symbols[i].what = from.what;
+        a.symbols[i].value = from.value;
+        a.symbols[i].section = from.section;
+        a.symbols[i].from_file = -1i32;         // it's in the other file's list of symbols
+    }
+    drop list_truncate(@a.symbols, count);
+    pass NIL;
+};
+
+// --- values ----------------------------------------------------------------------------------------
+
+struct:Settled = { bool:known; int64:value; string:why; };
+
+func:settled = Settled(int64:v) never fails { pass Settled{ known: true, value: raw wrap(v), why: "" }; };
+func:unsettled = Settled(string:why) never fails { pass Settled{ known: false, value: 0i64, why: why + "" }; };
+
+// A section by its name, which may have begun after the expression was read.
+func:section_value = Settled(Asm->:a, Op:op, Span:name) never fails {
+    int32:section = raw find_section(a, name);
+    if (section < 0i32) { pass raw unsettled(`there is no section "&{raw text_of(a, name)}"`); }
+    int64:s = section => int64;
+    if (op == Op.SizeOfSection) { pass raw settled(a.sections[s].size); }
+    if (op == Op.BankOfSection) { pass raw settled(a.sections[s].bank); }
+    pass raw settled(a.sections[s].org);
+};
+
+func:symbol_now = Settled(Asm->:a, Op:op, int32:symbol) never fails {
+    Symbol:s = a.symbols[symbol => int64];
+    string:name = "this nearby label";
+    if (s.name.len > 0i64) { name = "\"" + raw text_of(a, s.name) + "\""; }
+    pick (s.what) {
+        (What.Constant, What.Variable) {
+            if (op == Op.Symbol) { pass raw settled(s.value); }
+            pass raw unsettled(`&{name} isn't a label, so it has no bank`);
+        },
+        (What.Label) {
+            if (op == Op.BankOfSymbol) { pass raw settled(a.sections[s.section => int64].bank); }
+            pass raw settled(a.sections[s.section => int64].org + s.value);
+        },
+        (What.Unknown) { pass raw unsettled(`&{name} isn't defined`); },
+        (What.Text, What.Macro) { pass raw unsettled(`&{name} isn't a label or a number`); }
+    }
+};
+
+// What an expression comes to, now that every address is known.
+func:work_out = Settled(Asm->:a, int32:node) never fails {
+    Node:n = a.nodes[node => int64];
+    pick (n.op) {
+        (Op.Number) { pass raw settled(n.value); },
+        (Op.Here)   { pass raw settled(a.sections[n.a => int64].org + n.value); },
+        (Op.Symbol, Op.BankOfSymbol) { pass raw symbol_now(a, n.op, n.a); },
+        (Op.BankOfSection, Op.SizeOfSection, Op.StartOfSection) {
+            pass raw section_value(a, n.op, Span{ at: n.value, len: n.a => int64 });
+        },
+        (Op.Negate, Op.Complement, Op.Not, Op.High, Op.Low, Op.BitWidth, Op.TzCount) {
+            Settled:x = raw work_out(a, n.a);
+            if (!x.known) { pass x; }
+            pass raw settled(raw apply_one(n.op, x.value));
+        },
+        (*) {
+            Settled:x = raw work_out(a, n.a);
+            if (!x.known) { pass x; }
+            Settled:y = raw work_out(a, n.b);
+            if (!y.known) { pass y; }
+            if (raw impossible(n.op, y.value)) { pass raw unsettled("this divides by zero, or has a negative power"); }
+            pass raw settled(raw apply_two(n.op, x.value, y.value));
+        }
+    }
+};
+
+func:fill_in = NIL(Asm->:a, Patch:p) {
+    Settled:v = raw work_out(a, p.node);
+    if (!v.known) { pass relay error_at(a, p.loc, v.why); }
+    int64:how = raw fitness(p.fit, v.value);
+    if (how == WRONG) { pass relay error_at(a, p.loc, raw misfit(p.fit, v.value)); }
+    if (how == DOUBTFUL) { relay warn_at(a, p.loc, raw misfit(p.fit, v.value)); }
+    int64:s = p.section => int64;
+    int64:size = raw fit_size(p.fit);
+    for (int64:i in 0i64...size) {
+        uint8:byte = raw fitted(p.fit, v.value, i, a.sections[s].data[p.at + i]);
+        a.sections[s].data[p.at + i] = byte;
+    }
+    pass NIL;
+};
+
+pub func:fill_all = NIL(Asm->:a) {
+    for (int64:i in 0i64...a.patches.count) { relay fill_in(a, a.patches[i]); }
+    for (int64:i in 0i64...a.checks.count) {
+        Check:c = a.checks[i];
+        Settled:v = raw work_out(a, c.node);
+        if (!v.known) { relay error_at(a, c.loc, v.why); }
+        else if (v.value == 0i64) { relay claim_failed(a, c.severity, c.message, c.loc); }
+    }
+    pass NIL;
+};
+
+// --- the ROM -----------------------------------------------------------------------------------------------
+
+// The first byte of a section, counted from the start of the ROM.
+func:rom_offset = int64(Asm->:a, int64:s) never fails {
+    int64:org = a.sections[s].org;
+    pass is (a.sections[s].bank > 0i64) : a.sections[s].bank * 4000hexi64 + (org - 4000hexi64) : org;
+};
+
+// Whole banks, as many as are used, with `pad` where there's nothing.
+pub func:build_rom = List<uint8>(Asm->:a, int64:pad) never fails {
+    int64:banks = is (a.tiny) : 2i64 : 1i64;
+    for (int64:s in 0i64...a.sections.count) {
+        Area:r = raw area(a, a.sections[s].region);
+        if (r.in_rom && a.sections[s].bank >= banks) { banks = a.sections[s].bank + 1i64; }
+    }
+    List<uint8>:rom = raw list_init::<uint8>(banks * 4000hexi64);
+    for (int64:i in 0i64...banks * 4000hexi64) { drop list_push(@rom, pad =>! uint8); }
+    for (int64:s in 0i64...a.sections.count) {
+        if (a.sections[s].data.count == 0i64) { continue; }
+        int64:at = raw rom_offset(a, s);
+        for (int64:i in 0i64...a.sections[s].data.count) {
+            uint8:byte = a.sections[s].data[i];
+            rom[at + i] = byte;
+        }
+    }
+    pass rom;
+};
+
+// A section with no address of its own can end up where the header goes.
+pub func:look_at_header = NIL(Asm->:a) {
+    for (int64:s in 0i64...a.sections.count) {
+        if (!a.sections[s].floated || a.sections[s].data.count == 0i64 || a.sections[s].bank != 0i64) { continue; }
+        int64:org = a.sections[s].org;
+        if (org < 0150hexi64 && org + a.sections[s].size > 0104hexi64) {
+            relay warn_at(a, a.sections[s].loc, `the section "&{raw text_of(a, a.sections[s].name)}" was put at &{raw hex(org)}, where the cartridge's header goes: give the header a section of its own, at $100 to $14F`);
+        }
+    }
+    pass NIL;
+};

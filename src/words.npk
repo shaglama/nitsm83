@@ -1,0 +1,70 @@
+// The reserved words, in either case. Nothing else can have one as its name,
+// unless it's written with a `#` in front.
+
+mod:words;
+
+#[derive(Copy)]
+pub enum:Word = {
+    Nothing;
+    // instructions
+    Adc; Add; And; Bit; Call; Ccf; Cp; Cpl; Daa; Dec; Di; Ei; Halt; Inc; Jp; Jr;
+    Ld; Ldd; Ldh; Ldi; Nop; Or; Pop; Push; Res; Ret; Reti; Rl; Rla; Rlc; Rlca; Rr;
+    Rra; Rrc; Rrca; Rst; Sbc; Scf; Set; Sla; Sra; Srl; Stop; Sub; Swap; Xor;
+    // registers and conditions
+    A; B; C; D; E; H; L; Af; Bc; De; Hl; Sp; Hli; Hld; Nz; Z; Nc;
+    // directives
+    Section; Fragment; Union; NextU; EndU; Load; EndL; EndSection; PushS; PopS;
+    Align; Bank; Rom0; RomX; Vram; Sram; Wram0; WramX; Oam; Hram;
+    Db; Dw; Dl; Ds; Def; Redef; Equ; Equs; Rb; Rw; RsReset; RsSet;
+    Macro; EndM; Rept; For; EndR; Break; Shift; If; ElIf; Else; EndC;
+    Include; IncBin; CharMap; NewCharMap; SetCharMap; PushC; PopC;
+    Print; PrintLn; Export; Purge; Fail; Warn; Fatal; Assert; StaticAssert;
+    Opt; PushO; PopO;
+    // functions
+    High; Low; BitWidth; TzCount; IsConst; SizeOf; StartOf;
+    Div; Mul; Fmod; Pow; Log; Round; Ceil; Floor;
+    Sin; Cos; Tan; Asin; Acos; Atan; Atan2;
+    StrCat; StrUpr; StrLwr; StrSlice; StrRpl; StrFmt; StrChar; RevChar; ReadFile;
+    StrLen; StrCmp; StrFind; StrRFind; ByteLen; StrByte;
+    InCharMap; CharLen; CharCmp; CharSize; CharVal;
+    StrSub; StrIn; StrRin; CharSub;
+};
+
+// In the enum's order.
+pub fixed string[172]:WORDS = [
+    "",
+    "ADC", "ADD", "AND", "BIT", "CALL", "CCF", "CP", "CPL", "DAA", "DEC", "DI", "EI", "HALT", "INC", "JP", "JR",
+    "LD", "LDD", "LDH", "LDI", "NOP", "OR", "POP", "PUSH", "RES", "RET", "RETI", "RL", "RLA", "RLC", "RLCA", "RR",
+    "RRA", "RRC", "RRCA", "RST", "SBC", "SCF", "SET", "SLA", "SRA", "SRL", "STOP", "SUB", "SWAP", "XOR",
+    "A", "B", "C", "D", "E", "H", "L", "AF", "BC", "DE", "HL", "SP", "HLI", "HLD", "NZ", "Z", "NC",
+    "SECTION", "FRAGMENT", "UNION", "NEXTU", "ENDU", "LOAD", "ENDL", "ENDSECTION", "PUSHS", "POPS",
+    "ALIGN", "BANK", "ROM0", "ROMX", "VRAM", "SRAM", "WRAM0", "WRAMX", "OAM", "HRAM",
+    "DB", "DW", "DL", "DS", "DEF", "REDEF", "EQU", "EQUS", "RB", "RW", "RSRESET", "RSSET",
+    "MACRO", "ENDM", "REPT", "FOR", "ENDR", "BREAK", "SHIFT", "IF", "ELIF", "ELSE", "ENDC",
+    "INCLUDE", "INCBIN", "CHARMAP", "NEWCHARMAP", "SETCHARMAP", "PUSHC", "POPC",
+    "PRINT", "PRINTLN", "EXPORT", "PURGE", "FAIL", "WARN", "FATAL", "ASSERT", "STATIC_ASSERT",
+    "OPT", "PUSHO", "POPO",
+    "HIGH", "LOW", "BITWIDTH", "TZCOUNT", "ISCONST", "SIZEOF", "STARTOF",
+    "DIV", "MUL", "FMOD", "POW", "LOG", "ROUND", "CEIL", "FLOOR",
+    "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2",
+    "STRCAT", "STRUPR", "STRLWR", "STRSLICE", "STRRPL", "STRFMT", "STRCHAR", "REVCHAR", "READFILE",
+    "STRLEN", "STRCMP", "STRFIND", "STRRFIND", "BYTELEN", "STRBYTE",
+    "INCHARMAP", "CHARLEN", "CHARCMP", "CHARSIZE", "CHARVAL",
+    "STRSUB", "STRIN", "STRRIN", "CHARSUB"
+];
+
+pub func:word_text = string(Word:w) never fails { pass WORDS[(w =>! int32) => int64] + ""; };
+
+#[derive(Copy)]
+pub enum:Family = { None; Instruction; Register; Directive; Function; };
+
+pub func:family = Family(Word:w) pure never fails {
+    int64:n = (w =>! int32) => int64;
+    if (n == 0i64) { pass Family.None; }
+    if (n <= (Word.Xor =>! int32) => int64) { pass Family.Instruction; }
+    if (n <= (Word.Nc =>! int32) => int64) { pass Family.Register; }
+    // Three directives are functions too.
+    if (w == Word.Def || w == Word.Bank || w == Word.Section) { pass Family.Function; }
+    if (n < (Word.High =>! int32) => int64) { pass Family.Directive; }
+    pass Family.Function;
+};

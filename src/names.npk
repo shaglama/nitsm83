@@ -1,0 +1,240 @@
+// DEF, REDEF, EXPORT, PURGE, the RS counter, and character maps.
+
+mod:names;
+
+use "./arith.npk".*;
+use "./charmap.npk".*;
+use "./emit.npk".{already};
+use "./expr.npk".*;
+use "./lexer.npk".*;
+use "./reader.npk".*;
+use "./state.npk".*;
+use "./values.npk".*;
+use "./words.npk".*;
+
+// --- what a name can be -------------------------------------------------------------------
+
+pub func:is_built_in = bool(Asm->:a, Span:name) never fails {
+    pass raw reads(a, name, "_NARG") || raw reads(a, name, "_RS") || raw reads(a, name, "__SCOPE__");
+};
+
+// The name of something that isn't a label.
+pub func:plain_name = Token(Asm->:a, string:what) {
+    Token:t = relay take_name(a);
+    if (t.tok == Tok.Keyword) {
+        relay refuse_at(a, t.loc, `"&{raw text_of(a, t.text)}" is a reserved word: write #&{raw text_of(a, t.text)} to use it as a name`);
+    }
+    if (t.tok != Tok.Name) { relay refuse_at(a, t.loc, `the name of &{what} belongs here, not &{raw shown(a, t)}`); }
+    for (int64:i in 0i64...t.text.len) {
+        if (a.pool[t.text.at + i] == 46u8) { relay refuse_at(a, t.loc, "only a label's name can have a dot in it"); }
+    }
+    pass t;
+};
+
+func:define = NIL(Asm->:a, Token:name, What:what, int64:value, Span:text, bool:again, bool:exported) {
+    int32:index = raw symbol_for(a, name.text);
+    int64:i = index => int64;
+    Symbol:s = a.symbols[i];
+    bool:fine = s.what == What.Unknown || (s.what == what && (again || what == What.Variable));
+    if (!fine) { relay already(a, name.loc, s); }
+    a.symbols[i].what = what;
+    a.symbols[i].value = value;
+    a.symbols[i].text = text;
+    a.symbols[i].loc = name.loc;
+    if (exported) { a.symbols[i].exported = true; }
+    pass NIL;
+};
+
+pub func:define_number = NIL(Asm->:a, string:name, int64:value) never fails {
+    int64:i = (raw symbol_for(a, raw keep(a, name))) => int64;
+    a.symbols[i].what = What.Constant;
+    a.symbols[i].value = value;
+    a.symbols[i].loc = raw no_loc();
+    pass NIL;
+};
+
+pub func:define_text = NIL(Asm->:a, string:name, string:value) never fails {
+    int64:i = (raw symbol_for(a, raw keep(a, name))) => int64;
+    Span:text = raw keep(a, value);
+    a.symbols[i].what = What.Text;
+    a.symbols[i].text = text;
+    a.symbols[i].loc = raw no_loc();
+    pass NIL;
+};
+
+pub func:set_variable = NIL(Asm->:a, int32:index, int64:value, Loc:loc) never fails {
+    int64:i = index => int64;
+    a.symbols[i].what = What.Variable;
+    a.symbols[i].value = raw wrap(value);
+    a.symbols[i].loc = loc;
+    pass NIL;
+};
+
+// --- DEF and REDEF ----------------------------------------------------------------------------
+
+func:changed = int64(Asm->:a, Token:name, Op:op) {
+    int64:before = a.rs;
+    if (!(raw reads(a, name.text, "_RS"))) {
+        int32:index = raw find(a, name.text);
+        Symbol:s = a.symbols[(is (index < 0i32) : 0i32 : index) => int64];
+        if (index < 0i32 || s.what == What.Unknown) {
+            relay refuse_at(a, name.loc, `"&{raw text_of(a, name.text)}" has no value yet to change`);
+        }
+        if (s.what != What.Variable) { relay already(a, name.loc, s); }
+        before = s.value;
+    }
+    Loc:loc = a.here;
+    Num:by = relay number_here(a);
+    Num:n = relay combine(a, op, raw number(before), by, loc);
+    pass relay must_know(a, n, loc);
+};
+
+// DEF name RB n, and its like.
+func:from_counter = int64(Asm->:a, int64:size) {
+    int64:count = 1i64;
+    Token:t = relay look(a, true);
+    if (t.tok != Tok.End) { count = relay known_here(a); }
+    if (count < 0i64) { relay refuse_at(a, t.loc, `a field can't be &{count} long`); }
+    int64:was = a.rs;
+    a.rs = raw wrap(a.rs + count * size);
+    pass was;
+};
+
+pub func:def = NIL(Asm->:a, bool:again, bool:exported) {
+    Token:name = relay plain_name(a, "a symbol");
+    Token:how = relay take(a, false);
+    bool:counter = raw reads(a, name.text, "_RS");
+    if (counter && how.tok != Tok.Becomes && how.tok != Tok.Compound || raw is_built_in(a, name.text) && !counter) {
+        relay refuse_at(a, name.loc, `"&{raw text_of(a, name.text)}" is built in, and can't be defined`);
+    }
+    Span:none = raw nothing();
+    if (how.tok == Tok.Becomes || how.tok == Tok.Compound) {
+        int64:v = is (how.tok == Tok.Becomes) : relay known_here(a) : relay changed(a, name, how.op);
+        if (counter) { a.rs = v; pass NIL; }
+        pass relay define(a, name, What.Variable, v, none, again, exported);
+    }
+    if (how.tok == Tok.Keyword) {
+        if (again && (how.word == Word.Rb || how.word == Word.Rw || how.word == Word.Rl)) {
+            relay refuse_at(a, how.loc, "RB, RW and RL need DEF: a field can't be defined twice");
+        }
+        pick (how.word) {
+            (Word.Equ)  { pass relay define(a, name, What.Constant, relay known_here(a), none, again, exported); },
+            (Word.Equs) {
+                if (exported) { relay refuse_at(a, name.loc, "a string can't be exported"); }
+                pass relay define(a, name, What.Text, 0i64, relay text_here(a), again, false);
+            },
+            (Word.Rb)   { pass relay define(a, name, What.Constant, relay from_counter(a, 1i64), none, again, exported); },
+            (Word.Rw)   { pass relay define(a, name, What.Constant, relay from_counter(a, 2i64), none, again, exported); },
+            (Word.Rl)   { pass relay define(a, name, What.Constant, relay from_counter(a, 4i64), none, again, exported); },
+            (*) { }
+        }
+    }
+    relay refuse_at(a, how.loc, `=, EQU, EQUS, RB, RW or RL belongs here, not &{raw shown(a, how)}`);
+    pass NIL;
+};
+
+// --- EXPORT and PURGE ----------------------------------------------------------------------------
+
+// A name as it's written, with any dots, in its full form.
+func:any_name = Token(Asm->:a) {
+    Token:t = relay take_name(a);
+    if (t.tok != Tok.Name) { relay refuse_at(a, t.loc, `a name belongs here, not &{raw shown(a, t)}`); }
+    t.text = relay full_name(a, t.text);
+    pass t;
+};
+
+pub func:export = NIL(Asm->:a) {
+    Token:t = relay look(a, false);
+    if (t.tok == Tok.Keyword && (t.word == Word.Def || t.word == Word.Redef)) {
+        a.peeked = false;
+        pass relay def(a, t.word == Word.Redef, true);
+    }
+    while (true) unbounded {                    // to the end of the line at most
+        if (a.peeked) {
+            a.peeked = false;
+            if (t.tok != Tok.Name) { relay refuse_at(a, t.loc, `a name belongs here, not &{raw shown(a, t)}`); }
+            t.text = relay full_name(a, t.text);
+        } else { t = relay any_name(a); }
+        int64:i = (raw symbol_for(a, t.text)) => int64;
+        if (a.symbols[i].what == What.Text || a.symbols[i].what == What.Macro) {
+            relay refuse_at(a, t.loc, "only labels and numbers can be exported");
+        }
+        a.symbols[i].exported = true;
+        if (!(relay took(a, Tok.Comma))) { pass NIL; }
+    }
+    pass NIL;
+};
+
+pub func:purge = NIL(Asm->:a) {
+    while (true) unbounded {                    // to the end of the line at most
+        Token:t = relay any_name(a);
+        if (raw is_built_in(a, t.text)) { relay refuse_at(a, t.loc, `"&{raw text_of(a, t.text)}" is built in, and can't be purged`); }
+        int32:index = raw find(a, t.text);
+        int64:i = (is (index < 0i32) : 0i32 : index) => int64;
+        if (index < 0i32 || a.symbols[i].what == What.Unknown) {
+            relay refuse_at(a, t.loc, `"&{raw text_of(a, t.text)}" isn't defined`);
+        }
+        a.symbols[i].what = What.Unknown;
+        a.symbols[i].exported = false;
+        if (!(relay took(a, Tok.Comma))) { pass NIL; }
+    }
+    pass NIL;
+};
+
+// --- character maps ----------------------------------------------------------------------------------
+
+pub func:char_map = NIL(Asm->:a) {
+    Token:t = relay look(a, true);
+    Span:key = t.text;
+    if (t.tok == Tok.Letter) { a.peeked = false; }
+    else { key = relay text_here(a); }
+    if (key.len == 0i64) { relay refuse_at(a, t.loc, "there has to be a character here"); }
+    int64:first = a.map_values.count;
+    List<int64>:numbers = raw list_init::<int64>(4i64);
+    relay expect(a, Tok.Comma, "a comma");
+    while (true) unbounded {                    // to the end of the line at most
+        drop list_push(@numbers, relay known_here(a));
+        if (!(relay took(a, Tok.Comma))) { break; }
+    }
+    for (int64:i in 0i64...numbers.count) { drop list_push(@a.map_values, numbers[i]); }
+    drop add_mapping(a, a.map, key, first, numbers.count);
+    pass NIL;
+};
+
+func:map_here = int32(Asm->:a) {
+    Token:t = relay plain_name(a, "a character map");
+    int32:map = raw find_map(a, t.text);
+    if (map < 0i32) { relay refuse_at(a, t.loc, `there is no character map "&{raw text_of(a, t.text)}"`); }
+    pass map;
+};
+
+pub func:new_char_map = NIL(Asm->:a) {
+    Token:t = relay plain_name(a, "a character map");
+    if (raw find_map(a, t.text) >= 0i32) { relay refuse_at(a, t.loc, `there's a character map "&{raw text_of(a, t.text)}" already`); }
+    int32:like = -1i32;
+    if (relay took(a, Tok.Comma)) { like = relay map_here(a); }
+    a.map = raw add_map(a, t.text, like);
+    pass NIL;
+};
+
+pub func:set_char_map = NIL(Asm->:a) {
+    a.map = relay map_here(a);
+    pass NIL;
+};
+
+pub func:push_char_map = NIL(Asm->:a) {
+    Token:t = relay look(a, false);
+    if (t.tok == Tok.End) { drop list_push(@a.pushed_maps, a.map); pass NIL; }
+    a.peeked = false;
+    int32:map = raw find_map(a, t.text);
+    if (map < 0i32) { relay refuse_at(a, t.loc, `there is no character map "&{raw text_of(a, t.text)}"`); }
+    drop list_push(@a.pushed_maps, a.map);
+    a.map = map;
+    pass NIL;
+};
+
+pub func:pop_char_map = NIL(Asm->:a) {
+    if (a.pushed_maps.count == 0i64) { relay refuse(a, "no PUSHC is waiting for this"); }
+    a.map = raw list_pop(@a.pushed_maps);
+    pass NIL;
+};

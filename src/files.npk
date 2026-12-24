@@ -1,0 +1,46 @@
+// Finding and reading the files that the source names.
+
+mod:files;
+
+use "./state.npk".*;
+
+func:slurp = Span(Asm->:a, string:path) {
+    string:content = relay read_file(relay to_cstring(path));
+    pass raw keep(a, content);
+};
+
+func:exists = bool(string:path) { pass path_exists(relay to_cstring(path)); };
+
+// `name` in the `i`th folder of -I, or as it's written when that's -1.
+func:candidate = string(Asm->:a, string:name, int64:i) never fails {
+    if (i < 0i64) { pass name + ""; }
+    string:folder = a.folders[i] + "";
+    bool:slash = folder.len > 0i64 && folder.ptr[folder.len - 1i64] == 47u8;
+    pass is (slash) : folder + name : folder + "/" + name;
+};
+
+pub struct:Found = { Span:path; Span:content; };
+
+// The file with this name: as it's written, or in one of the folders of -I.
+pub func:find_file = Found(Asm->:a, Span:name, Loc:loc) {
+    string:written = raw text_of(a, name);
+    bool:there = false;                         // something is, but it can't be read
+    for (int64:i in -1i64...a.folders.count) {
+        string:path = raw candidate(a, written, i);
+        if (!(exists(path) ?| false)) { continue; }
+        there = true;
+        // A folder can have the name too.
+        Result<Span>:content = slurp(a, path);
+        if (content.is_error) { continue; }
+        pass Found{ path: raw keep(a, path), content: content.value };
+    }
+    if (there) { relay refuse_at(a, loc, `the file "&{written}" can't be read`); }
+    string:also = is (a.folders.count > 0i64) : " here or in the -I folders" : "";
+    relay refuse_at(a, loc, `there is no file "&{written}"&{also}`);
+    pass Found{ path: name, content: raw nothing() };
+};
+
+pub func:load_file = Span(Asm->:a, Span:name, Loc:loc) {
+    Found:f = relay find_file(a, name, loc);
+    pass f.content;
+};
