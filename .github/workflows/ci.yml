@@ -1,0 +1,66 @@
+# Runs all gates (scripts/test.sh) on a GitHub-hosted ubuntu-24.04 runner:
+#   - nitsm83 at -O2 and -O0, and RGBDS 1.0.4, against tests/expected
+#     (instructions, cases, snippets, mangled, layouts, headers, roms; plus messages)
+#   - starting nitsm83 from another Nitpick program (examples/run_nitsm83.npk)
+#   - Z3 4.16.0 arithmetic/region/file proofs (scripts/prove.sh)
+# Tools come from .github/ci/pins.env and are checked by sha256; nothing here uses a secret.
+# scripts/mutants.sh (130 deliberate faults) is not part of scripts/test.sh and stays local.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read pins
+        id: pins
+        run: |
+          source .github/ci/pins.env
+          echo "npkc=$NITPICK_COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Tool cache (keyed by the compiler commit and the CI files)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/nitsm83-tools
+          key: nitsm83-tools-ubuntu-24.04-npkc-${{ steps.pins.outputs.npkc }}-${{ hashFiles('.github/ci/**') }}
+
+      - name: Public ROM sources cache (keyed by scripts/fetch-roms.sh)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tests/vendor
+          key: nitsm83-vendor-${{ hashFiles('scripts/fetch-roms.sh') }}
+
+      - name: Set up pinned tools
+        run: bash .github/ci/setup-tools.sh "$HOME/nitsm83-tools"
+
+      - name: Run gates
+        run: |
+          set -euo pipefail
+          source "$HOME/nitsm83-tools/env.sh"
+          ulimit -n 1024
+          mkdir -p build
+          sh scripts/test.sh | tee build/ci-test.log
+          if grep -q '^skipped:' build/ci-test.log; then
+            echo "error: a gate was skipped in CI" >&2
+            exit 1
+          fi
