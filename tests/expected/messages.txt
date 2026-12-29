@@ -1717,7 +1717,7 @@ usage: nitsm83 FILE.asm... -o GAME.gb [options]
 
 Where things are, and what to write:
   -o FILE              the ROM
-  -I FOLDER            look here too for the files that INCLUDE and INCBIN name
+  -I FOLDER            look here too for the files that INCLUDE, INCBIN and READFILE name
   -P FILE              include this file before each source file
   -D NAME[=TEXT]       define NAME, as TEXT or as 1
   --export-all         every label can be used in the other source files
@@ -1747,7 +1747,7 @@ The memory:
 Messages:
   --no-warnings        only say what is wrong
   --strict             a warning is an error
-  --max-errors N       stop after N errors, 20 unless this says otherwise
+  --max-errors N       stop after N errors, 20 unless this says otherwise: 0 never stops
 
 --precision N, --binary-digits XX and --gfx-digits XXXX set what OPT Q, b and g set.
 nitsm83 does not write the logo in the header: the README says why, and what it means.
@@ -1756,7 +1756,7 @@ usage: nitsm83 FILE.asm... -o GAME.gb [options]
 
 Where things are, and what to write:
   -o FILE              the ROM
-  -I FOLDER            look here too for the files that INCLUDE and INCBIN name
+  -I FOLDER            look here too for the files that INCLUDE, INCBIN and READFILE name
   -P FILE              include this file before each source file
   -D NAME[=TEXT]       define NAME, as TEXT or as 1
   --export-all         every label can be used in the other source files
@@ -1786,7 +1786,7 @@ The memory:
 Messages:
   --no-warnings        only say what is wrong
   --strict             a warning is an error
-  --max-errors N       stop after N errors, 20 unless this says otherwise
+  --max-errors N       stop after N errors, 20 unless this says otherwise: 0 never stops
 
 --precision N, --binary-digits XX and --gfx-digits XXXX set what OPT Q, b and g set.
 nitsm83 does not write the logo in the header: the README says why, and what it means.
@@ -1849,7 +1849,118 @@ nitsm83: that title is 16 characters long, and there's room for 15 (nitsm83 --he
 == nitsm83 program.asm --title ABCDEFGHIJKL --game-id WXYZ
 nitsm83: that title is 12 characters long, and there's room for 11 (nitsm83 --help lists the options)
 (2)
-== nitsm83 program.asm --max-errors 0
+== nitsm83 ../messages/old.asm --max-errors 2
+../messages/old.asm:3:1: error: to define "five", write DEF five EQU ...
+     3 | five EQU 5
+       | ^
+../messages/old.asm:4:1: error: to define "name", write DEF name EQUS ...
+     4 | name EQUS "x"
+       | ^
+stopped after 2 errors
+2 errors, so there's no ROM
+(1)
+== nitsm83 ../messages/old.asm ../messages/old.asm --max-errors 0
+../messages/old.asm:3:1: error: to define "five", write DEF five EQU ...
+     3 | five EQU 5
+       | ^
+../messages/old.asm:4:1: error: to define "name", write DEF name EQUS ...
+     4 | name EQUS "x"
+       | ^
+../messages/old.asm:5:1: error: to give "count" a value, write DEF count = ...
+     5 | count SET 5
+       | ^
+../messages/old.asm:6:1: error: to give "count" a value, write DEF count = ...
+     6 | count = 5
+       | ^
+../messages/old.asm:7:1: error: to define "field", write DEF field RB ...
+     7 | field RB 1
+       | ^
+../messages/old.asm:8:4: error: to define a macro, write MACRO name
+     8 | m: MACRO
+       |    ^
+../messages/old.asm:10:5: error: "GLOBAL" isn't used here: labels in other files are found by themselves; to share one, use EXPORT
+    10 |     GLOBAL five
+       |     ^
+../messages/old.asm:11:5: error: "PRINTT" isn't used here: use PRINT
+    11 |     PRINTT "x"
+       |     ^
+../messages/old.asm:12:5: error: "LDHL" isn't used here: use ld hl, sp + n
+    12 |     LDHL SP, 5
+       |     ^
+../messages/old.asm:13:5: error: "ENDIF" isn't used here: use ENDC
+    13 |     ENDIF
+       |     ^
+../messages/old.asm:14:1: error: there is no instruction, directive or macro "label": if it's a label, it needs a : after it
+    14 | label
+       | ^
+../messages/old.asm:15:5: error: the SM83 has no "ld a, [c]": for the address $FF00 + C it's ldh
+    15 |     ld a, [c]
+       |     ^
+../messages/old.asm:16:5: error: the SM83 has no "jp [hl]": it's jp hl
+    16 |     jp [hl]
+       |     ^
+../messages/old.asm:17:5: error: the SM83 has no "add hl": it's add hl, and then the pair
+    17 |     add hl
+       |     ^
+../messages/old.asm:18:5: error: the SM83 has no "push b": the stack takes pairs of registers
+    18 |     push b
+       |     ^
+../messages/old.asm:19:5: error: the SM83 has no "add b, n": arithmetic is done in A
+    19 |     add b, 5
+       |     ^
+../messages/old.asm:20:5: error: the SM83 has no "ld bc, de": copy the two halves one by one
+    20 |     ld bc, de
+       |     ^
+../messages/old.asm:21:5: error: the SM83 has no "ld [hl], [hl]": that opcode is halt
+    21 |     ld [hl], [hl]
+       |     ^
+../messages/old.asm:22:5: error: the SM83 has no "ld b, [de]": only A can be loaded from there
+    22 |     ld b, [de]
+       |     ^
+../messages/old.asm:23:5: error: the SM83 has no "ld hl, [n]": only A can be loaded from there
+    23 |     ld hl, [$1234]
+       |     ^
+../messages/old.asm:2:1: error: there's a section "a" already, at ../messages/old.asm:2: only a FRAGMENT or a UNION can be gone on with, and each part has to say it's one
+     2 | SECTION "a", ROM0
+       | ^
+../messages/old.asm:3:1: error: to define "five", write DEF five EQU ...
+     3 | five EQU 5
+       | ^
+../messages/old.asm:4:1: error: to define "name", write DEF name EQUS ...
+     4 | name EQUS "x"
+       | ^
+../messages/old.asm:5:1: error: to give "count" a value, write DEF count = ...
+     5 | count SET 5
+       | ^
+../messages/old.asm:6:1: error: to give "count" a value, write DEF count = ...
+     6 | count = 5
+       | ^
+../messages/old.asm:7:1: error: to define "field", write DEF field RB ...
+     7 | field RB 1
+       | ^
+../messages/old.asm:9:1: error: no MACRO is waiting for this ENDM
+     9 | ENDM
+       | ^
+../messages/old.asm:10:5: error: "GLOBAL" isn't used here: labels in other files are found by themselves; to share one, use EXPORT
+    10 |     GLOBAL five
+       |     ^
+../messages/old.asm:11:5: error: "PRINTT" isn't used here: use PRINT
+    11 |     PRINTT "x"
+       |     ^
+../messages/old.asm:12:5: error: "LDHL" isn't used here: use ld hl, sp + n
+    12 |     LDHL SP, 5
+       |     ^
+../messages/old.asm:13:5: error: "ENDIF" isn't used here: use ENDC
+    13 |     ENDIF
+       |     ^
+../messages/old.asm:14:1: error: there is no instruction, directive or macro "label": if it's a label, it needs a : after it
+    14 | label
+       | ^
+32 errors, so there's no ROM
+(1)
+== nitsm83 program.asm --max-errors 1000001
+nitsm83: "1000001" isn't a number that --max-errors can have (nitsm83 --help lists the options)
+(2)
 == nitsm83 nothing.asm
 error: there is no file "nothing.asm"
 1 error, so there's no ROM

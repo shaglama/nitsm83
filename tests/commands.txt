@@ -23,7 +23,9 @@ program.asm --pad=%1
 program.asm --title ABCDEFGHIJKLMNOPQ
 program.asm --title ABCDEFGHIJKLMNOP --color
 program.asm --title ABCDEFGHIJKL --game-id WXYZ
-program.asm --max-errors 0
+../messages/old.asm --max-errors 2
+../messages/old.asm ../messages/old.asm --max-errors 0
+program.asm --max-errors 1000001
 nothing.asm
 .
 program.asm nothing.asm
