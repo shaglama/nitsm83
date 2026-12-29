@@ -46,7 +46,7 @@ pub func:unsigned = int64(int64:v) pure never fails
 };
 
 func:divide = int64(limit<Word32> int64:x, limit<Word32> int64:y) pure never fails
-    requires y != 0i64 {
+    {
     int64:q = x / y;
     if (x % y != 0i64 && (x < 0i64) != (y < 0i64)) { pass q - 1i64; }
     pass raw wrap(q);
