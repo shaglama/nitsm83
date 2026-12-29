@@ -101,4 +101,4 @@ Game Boy is a trademark of Nintendo. This project is not affiliated with or endo
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE).

@@ -9,7 +9,7 @@ The judge is [RGBDS](https://rgbds.gbdev.io) 1.0.4: what it makes of every test 
 | 1 | Instructions | every SM83 instruction in every form | `instructions`: every name with every pair of 65 operands |
 | 2 | The language | expressions, fixed point, strings, symbols, character maps, macros, loops, conditions, files | `cases`, `snippets`, and `mangled`, which is lines with something changed in them at random |
 | 3 | Sections and linking | where sections go, banks, several files, `LOAD`, `UNION`, `FRAGMENT`, `.sym` | `layouts`: 1,200 files of random sections |
-| 4 | The header | its fields, checksums and the ROM's size, without the logo | `headers`: 38 sets of options, with every kind of cartridge |
+| 4 | The header | its fields, checksums and the ROM's size, without the logo | `headers`: 40 sets of options, with every kind of cartridge |
 | 5 | Real programs | source that wasn't written to test nitsm83 | `roms`: Carbon Core, µCity and 44 smaller public files |
 | 6 | Messages | what's said of a mistake, and where it points | `messages`: every word is compared with what was read through and kept |
 | 7 | Running it | from another Nitpick program | the last gate, with [examples/run_nitsm83.npk](examples/run_nitsm83.npk) |
