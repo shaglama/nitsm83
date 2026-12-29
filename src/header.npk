@@ -80,7 +80,7 @@ pub func:pad_rom = NIL(List<uint8>->:rom, int64:pad) never fails {
 pub func:header_sum = int64(List<uint8>->:rom) never fails
     requires rom.count >= 8000hexi64 {
     int64:sum = 0i64;
-    for (int64:i in 0134hexi64..014Chexi64) { sum = (sum - ((<-rom)[i] => int64) - 1i64) & 0FFhexi64; }
+    for (int64:i in 0134hexi64...014Chexi64) { sum = (sum - ((<-rom)[i] => int64) - 1i64) & 0FFhexi64; }
     pass sum;
 };
 
