@@ -333,3 +333,13 @@ if 1\nelif 1\nelse\nelse\nendc  ==>  refused
 if 0\nif 1\nelif 2\nelse\nendc\nif 0\nelse\nendc\nelse\nprintln 1\nendc  ==>  9a49ba48979b3457
 rept 3\nif 1\nprintln 1\nbreak\nelif 1\nif 0\nelse\nendc\nelse\nendc\nendr\nprintln 2  ==>  7403aace9c09fc5b
 PRINTLN 1 + 3 & 1, 4 - 2 | 1, 1 + 1 ^ 3, 1 + 1 << 2, 6 & 3 << 1  ==>  6edfc24eb24a9fa1
+PRINTLN SIZEOF([hl]), SIZEOF([bc]), SIZEOF([de]), SIZEOF([hl+]), SIZEOF([hl-]), SIZEOF(HIGH(bc)), SIZEOF(LOW(hl)), SIZEOF(hl)  ==>  02a46e6c9ad62ca7
+SECTION "s",ROM0,ALIGN[16,$20]\nPRINTLN ISCONST(@), @  ==>  a86ac835b1488337
+SECTION "s",ROM0\nPRINTLN 2 &4  ==>  refused
+SECTION "s",ROM0\nPRINTLN 5 %1  ==>  refused
+def loop_start equs "rept 3\\nprintln"\n{loop_start} "lol"\nendr  ==>  8d874502faf32b56
+def macro_start equs "macro foo\\nprintln"\n{macro_start} \\1\nendm\nfoo 42  ==>  28ed84bfb80d9740
+EXPORT gone\nPURGE gone  ==>  4fe7b59af6de3b66
+SECTION "s",ROM0\nhere: jr here  ==>  0e9c71f3cd0918e1
+SECTION "s",ROM0\nP:\n.y :nop\n.z :: nop  ==>  4fe7b59af6de3b66
+SECTION "s",ROM0\nP:\n.y: :nop  ==>  refused

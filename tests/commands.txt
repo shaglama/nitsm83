@@ -16,6 +16,10 @@ program.asm --gfx-digits 012
 program.asm --game-id ABC
 program.asm --maker 1
 program.asm --cartridge MBC9
+program.asm --cartridge ROM_ONLY
+program.asm --precision=.8
+program.asm --title=TEST
+program.asm --pad=%1
 program.asm --title ABCDEFGHIJKLMNOPQ
 program.asm --title ABCDEFGHIJKLMNOP --color
 program.asm --title ABCDEFGHIJKL --game-id WXYZ

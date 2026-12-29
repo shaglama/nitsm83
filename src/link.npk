@@ -30,10 +30,21 @@ pub func:join_files = NIL(Asm->:a) {
             relay warn_at(a, s.loc, `"&{raw text_of(a, s.name)}" is exported, and isn't defined`);
             continue;
         }
+        // A string or a macro that's exported is 0 to the other files.
+        if (s.what == What.Text || s.what == What.Macro) {
+            a.symbols[i].what = What.Constant;
+            a.symbols[i].value = 0i64;
+            s = a.symbols[i];
+        }
         int32:there = raw find(a, s.name);
         if (there >= 0i32) {
-            Loc:other = a.symbols[there => int64].loc;
-            relay error_at(a, s.loc, `"&{raw text_of(a, s.name)}" is exported by two files, and the other is at &{raw file_name(a, other)}`);
+            Symbol:first = a.symbols[there => int64];
+            // The same number exported by two files is one number.
+            if (s.what != What.Label && first.what != What.Label && s.value == first.value) {
+                a.symbols[i].from_file = -1i32;
+                continue;
+            }
+            relay error_at(a, s.loc, `"&{raw text_of(a, s.name)}" is exported by two files, and the other is at &{raw file_name(a, first.loc)}`);
             continue;
         }
         drop list_push(@a.symbols, s);
@@ -89,34 +100,63 @@ func:symbol_now = Settled(Asm->:a, Op:op, int32:symbol) never fails {
     }
 };
 
-// What an expression comes to, now that every address is known.
-func:work_out = Settled(Asm->:a, int32:node) never fails {
-    Node:n = a.nodes[node => int64];
-    pick (n.op) {
-        (Op.Number) { pass raw settled(n.value); },
-        (Op.Here)   { pass raw settled(a.sections[n.a => int64].org + n.value); },
-        (Op.Symbol, Op.BankOfSymbol) { pass raw symbol_now(a, n.op, n.a); },
-        (Op.BankOfSection, Op.SizeOfSection, Op.StartOfSection) {
-            pass raw section_value(a, n.op, Span{ at: n.value, len: n.a => int64 });
-        },
-        (Op.Negate, Op.Complement, Op.Not, Op.High, Op.Low, Op.BitWidth, Op.TzCount) {
-            Settled:x = raw work_out(a, n.a);
-            if (!x.known) { pass x; }
-            pass raw settled(raw apply_one(n.op, x.value));
-        },
-        (*) {
-            Settled:x = raw work_out(a, n.a);
-            if (!x.known) { pass x; }
-            Settled:y = raw work_out(a, n.b);
-            if (!y.known) { pass y; }
-            if (raw impossible(n.op, y.value)) { pass raw unsettled("this divides by zero, or has a negative power"); }
-            pass raw settled(raw apply_two(n.op, x.value, y.value));
+// Room to work out expressions in, without going deeper into the stack for each term.
+struct:Work = { List<int32>:todo; List<int64>:values; };
+
+// What an expression comes to, now that every address is known. A node is put on `todo`
+// once to go into its operands, and once more, as `~node`, to be worked out after them.
+func:work_out = Settled(Asm->:a, Work->:w, int32:node) never fails {
+    drop list_clear(@w.todo);
+    drop list_clear(@w.values);
+    drop list_push(@w.todo, node);
+    while (w.todo.count > 0i64) unbounded {     // each node is looked at twice at most
+        int32:next = raw list_pop(@w.todo);
+        if (next < 0i32) {
+            Node:n = a.nodes[(~next) => int64];
+            pick (n.op) {
+                (Op.Negate, Op.Complement, Op.Not, Op.High, Op.Low, Op.BitWidth, Op.TzCount) {
+                    int64:x = raw list_pop(@w.values);
+                    drop list_push(@w.values, raw apply_one(n.op, x));
+                },
+                (*) {
+                    int64:y = raw list_pop(@w.values);
+                    int64:x = raw list_pop(@w.values);
+                    if (raw impossible(n.op, y)) { pass raw unsettled("this divides by zero, or has a negative power"); }
+                    drop list_push(@w.values, raw apply_two(n.op, x, y));
+                }
+            }
+            continue;
+        }
+        Node:n = a.nodes[next => int64];
+        pick (n.op) {
+            (Op.Number) { drop list_push(@w.values, raw wrap(n.value)); },
+            (Op.Here)   { drop list_push(@w.values, raw wrap(a.sections[n.a => int64].org + n.value)); },
+            (Op.Symbol, Op.BankOfSymbol) {
+                Settled:v = raw symbol_now(a, n.op, n.a);
+                if (!v.known) { pass v; }
+                drop list_push(@w.values, v.value);
+            },
+            (Op.BankOfSection, Op.SizeOfSection, Op.StartOfSection) {
+                Settled:v = raw section_value(a, n.op, Span{ at: n.value, len: n.a => int64 });
+                if (!v.known) { pass v; }
+                drop list_push(@w.values, v.value);
+            },
+            (Op.Negate, Op.Complement, Op.Not, Op.High, Op.Low, Op.BitWidth, Op.TzCount) {
+                drop list_push(@w.todo, ~next);
+                drop list_push(@w.todo, n.a);
+            },
+            (*) {
+                drop list_push(@w.todo, ~next);
+                drop list_push(@w.todo, n.b);
+                drop list_push(@w.todo, n.a);
+            }
         }
     }
+    pass raw settled(w.values[0i64]);
 };
 
-func:fill_in = NIL(Asm->:a, Patch:p) {
-    Settled:v = raw work_out(a, p.node);
+func:fill_in = NIL(Asm->:a, Work->:w, Patch:p) {
+    Settled:v = raw work_out(a, w, p.node);
     if (!v.known) { pass relay error_at(a, p.loc, v.why); }
     int64:how = raw fitness(p.fit, v.value);
     if (how == WRONG) { pass relay error_at(a, p.loc, raw misfit(p.fit, v.value)); }
@@ -131,10 +171,11 @@ func:fill_in = NIL(Asm->:a, Patch:p) {
 };
 
 pub func:fill_all = NIL(Asm->:a) {
-    for (int64:i in 0i64...a.patches.count) { relay fill_in(a, a.patches[i]); }
+    Work:w = Work{ todo: raw list_init::<int32>(64i64), values: raw list_init::<int64>(64i64) };
+    for (int64:i in 0i64...a.patches.count) { relay fill_in(a, @w, a.patches[i]); }
     for (int64:i in 0i64...a.checks.count) {
         Check:c = a.checks[i];
-        Settled:v = raw work_out(a, c.node);
+        Settled:v = raw work_out(a, @w, c.node);
         if (!v.known) { relay error_at(a, c.loc, v.why); }
         else if (v.value == 0i64) { relay claim_failed(a, c.severity, c.message, c.loc); }
     }

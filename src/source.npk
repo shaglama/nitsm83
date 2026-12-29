@@ -78,7 +78,14 @@ func:option_number = int64(Asm->:a, Span:s) {
     int64:stop = s.at + s.len;
     int64:base = 10i64;
     if (s.len > 1i64 && a.pool[from] == 36u8) { base = 16i64; from = from + 1i64; }
-    else if (s.len > 2i64 && a.pool[from] == 48u8 && raw upper(a.pool[from + 1i64] => int64) == 88i64) { base = 16i64; from = from + 2i64; }
+    else if (s.len > 1i64 && a.pool[from] == 37u8) { base = 2i64; from = from + 1i64; }
+    else if (s.len > 1i64 && a.pool[from] == 38u8) { base = 8i64; from = from + 1i64; }
+    else if (s.len > 2i64 && a.pool[from] == 48u8) {
+        int64:mark = raw upper(a.pool[from + 1i64] => int64);
+        if (mark == 88i64) { base = 16i64; from = from + 2i64; }
+        else if (mark == 66i64) { base = 2i64; from = from + 2i64; }
+        else if (mark == 79i64) { base = 8i64; from = from + 2i64; }
+    }
     int64:v = 0i64;
     if (from == stop) { v = -1i64; }
     for (int64:i in from...stop) {
@@ -101,12 +108,17 @@ pub func:option = NIL(Asm->:a, Span:written) {
     pick (which) {
         (98i64) {                               // b
             if (rest.len != 2i64) { relay refuse(a, "OPT b takes two characters, for 0 and 1"); }
-            a.settings.binary_digits = ((a.pool[rest.at] => int64) << 8i64) | (a.pool[rest.at + 1i64] => int64);
+            int64:v = ((a.pool[rest.at] => int64) << 8i64) | (a.pool[rest.at + 1i64] => int64);
+            string:fault = raw digits_fault(v, 2i64);
+            if (fault.len > 0i64) { relay refuse(a, "OPT b: " + fault); }
+            a.settings.binary_digits = v;
         },
         (103i64) {                              // g
             if (rest.len != 4i64) { relay refuse(a, "OPT g takes four characters, for 0 to 3"); }
             int64:v = 0i64;
             for (int64:i in 0i64...4i64) { v = v * 256i64 + (a.pool[rest.at + i] => int64); }
+            string:fault = raw digits_fault(v, 4i64);
+            if (fault.len > 0i64) { relay refuse(a, "OPT g: " + fault); }
             a.settings.gfx_digits = v;
         },
         (112i64) {                              // p
@@ -121,35 +133,27 @@ pub func:option = NIL(Asm->:a, Span:written) {
             a.settings.precision = v;
         },
         // Which of RGBASM's warnings to give, and how deep to go: neither changes a byte.
-        (87i64, 114i64) { },
+        (87i64) { if (rest.len == 0i64) { relay refuse(a, "OPT W needs the name of a warning"); } },
+        (114i64) { discard(relay option_number(a, rest)); },
         (*) { relay refuse(a, `there is no option "&{raw text_of(a, s)}" here: b, g, p and Q are the ones that can change`); }
     }
     pass NIL;
 };
 
+// OPT's options are read as a macro's arguments are.
 func:options = NIL(Asm->:a) {
     a.peeked = false;
-    bool:any_yet = false;
-    while (true) unbounded {                    // to the end of the line at most
-        relay skip_space(a);
-        int64:from = raw begin_text(a);
-        int64:solid = from;
-        int64:c = relay peek(a);
-        while (!(raw ends_line(c)) && c != COMMA && c != SEMICOLON) unbounded {     // as above
-            drop add_char(a, c);
-            drop skip(a);
-            if (!(raw is_blank(c))) { solid = a.scratch.count; }
-            c = relay peek(a);
-        }
-        drop list_truncate(@a.scratch, solid);
-        // A comma can be the last thing on the line.
-        Span:one = raw end_text(a, from);
-        if (one.len == 0i64 && c != COMMA && any_yet) { pass NIL; }
-        relay option(a, one);
-        any_yet = true;
-        if (c != COMMA) { pass NIL; }
-        drop skip(a);
+    relay skip_space(a);
+    Loc:at = a.here;
+    int64:first = a.args.count;
+    relay read_args(a);
+    a.here = at;
+    if (a.args.count == first) { relay refuse(a, "an option belongs here"); }
+    for (int64:i in first...a.args.count) {
+        Result<NIL>:r = option(a, a.args[i]);
+        if (r.is_error) { drop list_truncate(@a.args, first); fail r.err; }
     }
+    drop list_truncate(@a.args, first);
     pass NIL;
 };
 
@@ -318,6 +322,14 @@ func:define_nearby = NIL(Asm->:a) {
     pass NIL;
 };
 
+// What begins or ends a block of lines, and so can't follow a label on its line.
+func:begins_block = bool(Word:w) pure never fails {
+    pick (w) {
+        (Word.If, Word.ElIf, Word.Else, Word.EndC, Word.Rept, Word.For, Word.EndR, Word.Macro, Word.EndM) { pass true; },
+        (*) { pass false; }
+    }
+};
+
 func:second_label = NIL(Asm->:a, Loc:loc) { pass relay refuse_at(a, loc, "a second label goes on a line of its own"); };
 
 func:mark_and_peek = int64(Asm->:a) {
@@ -344,9 +356,12 @@ func:statement = bool(Asm->:a) {
             Token:t = relay look(a, true);
             relay refuse_at(a, t.loc, `a line can't begin with &{raw shown(a, t)}`);
         }
-        if (as_is) { drop skip(a); }
+        if (as_is) {
+            drop skip(a);
+            int64:first = relay peek(a);
+            if (!(raw starts_name(first)) && first != DOT) { relay refuse_at(a, loc, "a name belongs after a #"); }
+        }
         Span:name = relay read_name(a);
-        if (name.len == 0i64) { relay refuse_at(a, loc, "a name belongs after a #"); }
         if (!as_is) { relay no_word_before_dot(a, name, loc); }
         Word:word = is (as_is) : Word.Nothing : raw word_of(a, name);
         bool:colon = relay peek(a) == COLON;
@@ -355,7 +370,22 @@ func:statement = bool(Asm->:a) {
             if (colon && !(raw precedes(a, COLON) || raw precedes(a, 43i64) || raw precedes(a, 45i64))) {
                 relay refuse_at(a, loc, `"&{raw text_of(a, name)}" is a reserved word, so a label can't have it as its name`);
             }
+            if (labelled && raw begins_block(word)) {
+                if (word == Word.Macro && relay at_end(a)) { relay error_at(a, loc, "to define a macro, write MACRO name"); }
+                else { relay error_at(a, loc, `&{raw word_text(word)} has to begin a line of its own, after the label`); }
+                if (word == Word.Macro) { pass relay pass_body(a, Word.EndM, loc); }
+                if (word == Word.Rept || word == Word.For) { pass relay pass_body(a, Word.EndR, loc); }
+                fail Refused;
+            }
             pass relay keyword_line(a, Token{ tok: Tok.Keyword, word: word, value: 0i64, op: Op.Number, text: name, loc: loc });
+        }
+        int32:index = -1i32;
+        if (!(raw has_dot(a, name))) {
+            index = raw find(a, name);
+            if (!as_is && index >= 0i32 && a.symbols[index => int64].what == What.Text) {
+                relay paste_text(a, a.symbols[index => int64].text);
+                continue;
+            }
         }
         if (colon || raw has_dot(a, name)) {
             if (labelled) { relay second_label(a, loc); }
@@ -364,13 +394,18 @@ func:statement = bool(Asm->:a) {
             if (colon) {
                 drop skip(a);
                 if (relay peek(a) == COLON) { drop skip(a); exported = true; }
+            } else {
+                // A local label's colon can come after blanks: `.loop : nop`.
+                relay skip_space(a);
+                if (relay peek(a) == COLON && !(raw precedes(a, PLUS) || raw precedes(a, MINUS))) {
+                    drop skip(a);
+                    if (relay peek(a) == COLON) { drop skip(a); exported = true; }
+                }
             }
             relay define_label(a, name, exported, loc);
             continue;
         }
-        int32:index = raw find(a, name);
         What:what = is (index < 0i32) : What.Unknown : a.symbols[(is (index < 0i32) : 0i32 : index) => int64].what;
-        if (what == What.Text && !as_is) { relay paste(a, a.symbols[index => int64].text); continue; }
         if (what == What.Macro) { pass relay run_macro(a, index, loc); }
         relay unknown_name(a, name, loc);
     }
@@ -397,6 +432,7 @@ func:lines = NIL(Asm->:a) {
         a.peeked = false;
         a.expanding = true;
         a.pastes = 0i64;
+        a.depth = 0i64;
         drop mark(a);
         int64:c = relay peek(a);
         if (c == NONE) {

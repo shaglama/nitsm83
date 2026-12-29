@@ -181,9 +181,6 @@ pub func:define_label = NIL(Asm->:a, Span:written, bool:exported, Loc:loc) {
     Span:name = relay full_name(a, written);
     int64:dots = 0i64;
     for (int64:i in 0i64...name.len) { if (a.pool[name.at + i] == 46u8) { dots = dots + 1i64; } }
-    if (dots > 1i64 || a.pool[name.at + name.len - 1i64] == 46u8) {
-        relay refuse_at(a, loc, `"&{raw text_of(a, name)}" can't be a label's name: it has one dot at most, with something after it`);
-    }
     int32:index = raw symbol_for(a, name);
     Symbol:s = a.symbols[index => int64];
     if (s.what != What.Unknown) { relay already(a, loc, s); }
@@ -196,57 +193,76 @@ pub func:define_label = NIL(Asm->:a, Span:written, bool:exported, Loc:loc) {
 
 // --- sections --------------------------------------------------------------------------------------
 
-// Where a section, or a piece of one, has to go.
-pub struct:Wanted = {
-    int64:org;          // or -1, as the next two
-    int64:bank;
-    int64:align;        // 0 for none
-    int64:align_to;
+func:low_bits = int64(int64:bits) pure never fails { pass (1i64 << (bits & 31i64)) - 1i64; };
+
+// `had` together with what's wanted of the address `at` bytes into the section.
+func:together = Wanted(Asm->:a, int64:s, Wanted:had, Wanted:w, int64:at, Loc:loc, bool:whole) {
+    Area:r = raw area(a, a.sections[s].region);
+    string:name = raw text_of(a, a.sections[s].name);
+    Wanted:now = had;
+    if (w.bank >= 0i64) {
+        if (w.bank < r.first_bank || w.bank > r.last_bank) {
+            relay refuse_at(a, loc, `&{raw region_name(a.sections[s].region)} has no bank &{w.bank}`);
+        }
+        if (now.bank >= 0i64 && now.bank != w.bank) {
+            relay refuse_at(a, loc, `the section "&{name}" is in bank &{now.bank} already`);
+        }
+        now.bank = w.bank;
+    }
+    int64:asked = w.org;
+    // All 16 bits of an address settled is an address.
+    if (asked < 0i64 && w.align == 16i64) { asked = w.align_to; }
+    if (asked >= 0i64) {
+        int64:org = asked - at;
+        if (whole && (asked < r.start || org >= r.start + r.size)) {
+            int64:shown_at = is (asked < r.start) : asked : org;
+            relay refuse_at(a, loc, `&{raw region_name(a.sections[s].region)} goes from &{raw hex(r.start)} to &{raw hex(r.start + r.size - 1i64)}, and &{raw hex(shown_at)} isn't in it`);
+        }
+        if (org < 0i64 || (whole && org < r.start)) {
+            relay refuse_at(a, loc, `the section "&{name}" can't go on at &{raw hex(asked)}: there are &{raw bytes(at)} of it already`);
+        }
+        if (now.org >= 0i64 && now.org != org) {
+            relay refuse_at(a, loc, `the section "&{name}" is at &{raw hex(now.org)} already`);
+        }
+        now.org = org;
+    }
+    if (w.align > 0i64) {
+        int64:mask = raw low_bits(w.align);
+        int64:to = (w.align_to - at) & mask;
+        int64:shared = is (w.align < now.align) : w.align : now.align;
+        int64:shared_mask = raw low_bits(shared);
+        if ((now.align_to & shared_mask) != (to & shared_mask)) {
+            relay refuse_at(a, loc, `the section "&{name}" is aligned another way already`);
+        }
+        if (w.align > now.align) { now.align = w.align; now.align_to = to; }
+        // Below the region's start, the next such address can be past its end.
+        int64:below = r.start & mask;
+        if (whole && to < below && (r.start - below) + mask + 1i64 + to >= r.start + r.size) {
+            relay refuse_at(a, loc, `no address in &{raw region_name(a.sections[s].region)} is aligned as the section "&{name}" asks`);
+        }
+    }
+    if (now.org >= 0i64 && now.align > 0i64) {
+        if ((now.org & raw low_bits(now.align)) != now.align_to) {
+            relay refuse_at(a, loc, `the section "&{name}" is at &{raw hex(now.org)}, and that isn't aligned as this asks`);
+        }
+    }
+    pass now;
 };
 
 // Holds section `s` to what's wanted of the address `at` bytes into it.
 pub func:constrain = NIL(Asm->:a, int32:section, Wanted:w, int64:at, Loc:loc) {
     int64:s = section => int64;
-    Area:r = raw area(a, a.sections[s].region);
-    string:name = raw text_of(a, a.sections[s].name);
-    if (w.bank >= 0i64) {
-        if (w.bank < r.first_bank || w.bank > r.last_bank) {
-            relay refuse_at(a, loc, `&{raw region_name(a.sections[s].region)} has no bank &{w.bank}`);
-        }
-        if (a.sections[s].bank >= 0i64 && a.sections[s].bank != w.bank) {
-            relay refuse_at(a, loc, `the section "&{name}" is in bank &{a.sections[s].bank} already`);
-        }
-        a.sections[s].bank = w.bank;
+    Wanted:had = Wanted{ org: a.sections[s].org, bank: a.sections[s].bank, align: a.sections[s].align, align_to: a.sections[s].align_to };
+    Wanted:all = relay together(a, s, had, w, at, loc, true);
+    Wanted:seen = all;
+    if (a.sections[s].seen_from > 0i64 || a.sections[s].from_file != a.file_number) {
+        seen = relay together(a, s, a.sections[s].seen, w, at - a.sections[s].seen_from, loc, false);
     }
-    if (w.org >= 0i64) {
-        if (w.org < r.start || w.org > r.start + r.size) {
-            relay refuse_at(a, loc, `&{raw region_name(a.sections[s].region)} goes from &{raw hex(r.start)} to &{raw hex(r.start + r.size - 1i64)}, and &{raw hex(w.org)} isn't in it`);
-        }
-        int64:org = w.org - at;
-        if (org < r.start) {
-            relay refuse_at(a, loc, `the section "&{name}" can't go on at &{raw hex(w.org)}: there are &{raw bytes(at)} of it already`);
-        }
-        if (a.sections[s].org >= 0i64 && a.sections[s].org != org) {
-            relay refuse_at(a, loc, `the section "&{name}" is at &{raw hex(a.sections[s].org)} already`);
-        }
-        a.sections[s].org = org;
-    }
-    if (w.align > 0i64) {
-        int64:mask = (1i64 << (w.align & 31i64)) - 1i64;
-        int64:to = (w.align_to - at) & mask;
-        int64:shared = is (w.align < a.sections[s].align) : w.align : a.sections[s].align;
-        int64:shared_mask = (1i64 << (shared & 31i64)) - 1i64;
-        if ((a.sections[s].align_to & shared_mask) != (to & shared_mask)) {
-            relay refuse_at(a, loc, `the section "&{name}" is aligned another way already`);
-        }
-        if (w.align > a.sections[s].align) { a.sections[s].align = w.align; a.sections[s].align_to = to; }
-    }
-    if (a.sections[s].org >= 0i64 && a.sections[s].align > 0i64) {
-        int64:mask = (1i64 << (a.sections[s].align & 31i64)) - 1i64;
-        if ((a.sections[s].org & mask) != a.sections[s].align_to) {
-            relay refuse_at(a, loc, `the section "&{name}" is at &{raw hex(a.sections[s].org)}, and that isn't aligned as this asks`);
-        }
-    }
+    a.sections[s].seen = seen;
+    a.sections[s].org = all.org;
+    a.sections[s].bank = all.bank;
+    a.sections[s].align = all.align;
+    a.sections[s].align_to = all.align_to;
     pass NIL;
 };
 
@@ -265,14 +281,21 @@ pub func:open_section = Opened(Asm->:a, Span:name, Region:region, Style:style, W
             relay refuse_at(a, loc, `the section "&{shown_name}" is in &{raw region_name(a.sections[s].region)}`);
         }
         int64:at = is (style == Style.Fragment) : a.sections[s].size : 0i64;
+        if (a.sections[s].seen_in != a.file_number) {
+            a.sections[s].seen_in = a.file_number;
+            a.sections[s].seen_from = at;
+            a.sections[s].seen = raw anywhere();
+        }
         relay constrain(a, there, w, at, loc);
         pass Opened{ section: there, at: at };
     }
     int32:index = a.sections.count =>! int32;
     drop list_push(@a.sections, Section{
         name: name, region: region, style: style, org: -1i64, bank: -1i64, align: 0i64, align_to: 0i64, size: 0i64,
-        data: raw list_init::<uint8>(16i64), loaded: loaded, floated: false, finished: false, loc: loc, from_file: a.file_number
+        data: raw list_init::<uint8>(16i64), loaded: loaded, floated: false, finished: false, loc: loc, from_file: a.file_number,
+        seen_in: a.file_number, seen_from: 0i64, seen: raw anywhere()
     });
+    drop index_section(a);
     relay constrain(a, index, w, 0i64, loc);
     pass Opened{ section: index, at: 0i64 };
 };

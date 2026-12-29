@@ -56,7 +56,7 @@ RGBDS isn't needed: what it makes of each test is in [tests/expected](tests/expe
 | `scripts/build.sh PROGRAM.npk` | build one program into `build/` |
 | `scripts/results.sh build/nitsm83 FOLDER cases` | what it makes of one set of tests, as text, in `FOLDER/cases.txt` |
 | `scripts/results.sh rgbds tests/expected cases` | make the expected results again, with RGBDS |
-| `scripts/mutants.sh` | break nitsm83 in 129 ways and see that the tests notice each one, about six minutes; with a word after it, only the lines of [tests/mutants.txt](tests/mutants.txt) that have it |
+| `scripts/mutants.sh` | break nitsm83 in 130 ways and see that the tests notice each one, about six minutes; with a word after it, only the lines of [tests/mutants.txt](tests/mutants.txt) that have it |
 | `scripts/prove.sh` | ask Z3 whether a run-time check in the arithmetic can fire |
 
 To add a test, put a line in [tests/snippets.txt](tests/snippets.txt) or a file in `tests/cases`, and make the expected results again with RGBDS.

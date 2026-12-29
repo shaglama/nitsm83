@@ -51,8 +51,21 @@ pub func:as_number = Num(Asm->:a, Value:v) {
 
 // Why a value isn't known: the first thing in it that isn't.
 func:reason = string(Asm->:a, int32:node) never fails {
-    if (node < 0i32) { pass ""; }
-    Node:n = a.nodes[node => int64];
+    List<int32>:todo = raw list_init::<int32>(16i64);
+    drop list_push(@todo, node);
+    while (todo.count > 0i64) unbounded {       // each node is looked at once
+        Node:n = a.nodes[(raw list_pop(@todo)) => int64];
+        pick (n.op) {
+            (Op.Number) { },
+            (Op.Symbol, Op.BankOfSymbol, Op.Here, Op.BankOfSection, Op.SizeOfSection, Op.StartOfSection) { pass raw why_not(a, n); },
+            (Op.Negate, Op.Complement, Op.Not, Op.High, Op.Low, Op.BitWidth, Op.TzCount) { drop list_push(@todo, n.a); },
+            (*) { drop list_push(@todo, n.b); drop list_push(@todo, n.a); }
+        }
+    }
+    pass "";
+};
+
+func:why_not = string(Asm->:a, Node:n) never fails {
     pick (n.op) {
         (Op.Symbol, Op.BankOfSymbol) {
             Symbol:s = a.symbols[n.a => int64];
@@ -67,15 +80,10 @@ func:reason = string(Asm->:a, int32:node) never fails {
         (Op.BankOfSection, Op.SizeOfSection, Op.StartOfSection) {
             Span:name = Span{ at: n.value, len: n.a => int64 };
             string:which = raw text_of(a, name);
-            if (raw find_section(a, name) < 0i32) { pass `there is no section "&{which}" yet`; }
+            if (raw seen_section(a, name) < 0i32) { pass `there is no section "&{which}" yet`; }
             pass `it depends on the section "&{which}", which isn't finished or has no place yet`;
         },
-        (Op.Number) { pass ""; },
-        (*) {
-            string:s = raw reason(a, n.a);
-            if (s.len > 0i64) { pass s; }
-            pass raw reason(a, n.b);
-        }
+        (*) { pass ""; }
     }
 };
 
@@ -114,8 +122,11 @@ pub func:combine = Num(Asm->:a, Op:op, Num:x, Num:y, Loc:loc) {
 };
 
 func:binary = Value(Asm->:a, int64:above) {
+    relay go_deeper(a, 1i64);
     Value:first = relay unary(a);
-    pass relay go_on(a, first, above);
+    Value:v = relay go_on(a, first, above);
+    drop come_up(a, 1i64);
+    pass v;
 };
 
 // The operators that follow a value, looser ones than `above` left alone.
@@ -252,29 +263,45 @@ func:primary = Value(Asm->:a) {
 // so each has a symbol of its own, which its definition will fill in.
 pub func:nearby_symbol = int32(Asm->:a, int64:index) never fails {
     while (a.nearby.count <= index) decreases index - a.nearby.count {
-        int32:s = a.symbols.count =>! int32;
-        drop list_push(@a.symbols, Symbol{
-            name: raw nothing(), what: What.Unknown, value: 0i64, section: -1i32, text: raw nothing(), first_line: 0i64,
-            loc: a.here, exported: false, quiet: false, from_file: a.file_number
-        });
-        drop list_push(@a.nearby, s);
+        drop list_push(@a.nearby, raw new_symbol(a, raw nothing()));
     }
     pass a.nearby[index];
 };
 
-func:nearby_label = Num(Asm->:a, int64:n) {
+func:nearby_index = int64(Asm->:a, int64:n) {
     int64:index = is (n < 0i64) : a.nearby_seen + n : a.nearby_seen + n - 1i64;
     if (index < 0i64) { relay refuse(a, `this goes too far back: only &{a.nearby_seen} labels without a name come before it`); }
     if (n > 100000i64) { relay refuse(a, "that's a long way off"); }
-    pass raw symbol_value(a, raw nearby_symbol(a, index));
+    pass index;
+};
+
+func:nearby_label = Num(Asm->:a, int64:n) {
+    pass raw symbol_value(a, raw nearby_symbol(a, relay nearby_index(a, n)));
+};
+
+// The text of `.`, `..` or `__SCOPE__` when it's written with a #.
+func:scope_text = Span?(Asm->:a, Token:t) {
+    if (t.value != 1i64 || !(raw is_built_in(a, t.text))) { pass NIL; }
+    if (raw reads(a, t.text, "__SCOPE__")) {
+        if (a.place.section < 0i32) { relay refuse_at(a, t.loc, "__SCOPE__ has no value here: no SECTION has begun"); }
+        pass raw scope_dots(a);
+    }
+    if (a.pool[t.text.at] == 46u8) { pass relay full_name(a, t.text); }
+    pass NIL;
 };
 
 func:named = Value(Asm->:a, Token:t) {
-    if (raw reads(a, t.text, "_NARG")) {
-        if (a.top.call < 0i32) { relay refuse_at(a, t.loc, "_NARG only means something in a macro"); }
-        pass raw of_int(raw arg_count(a), t.loc);
+    if (t.value == 1i64) {
+        Span?:scope = relay scope_text(a, t);
+        if (scope != NIL) { pass raw of_text(scope ?? raw nothing(), t.loc); }
     }
-    if (raw reads(a, t.text, "_RS")) { pass raw of_int(a.rs, t.loc); }
+    if (a.pool[t.text.at] == 95u8) {
+        if (raw reads(a, t.text, "_NARG")) {
+            if (a.top.call < 0i32) { relay refuse_at(a, t.loc, "_NARG only means something in a macro"); }
+            pass raw of_int(raw arg_count(a), t.loc);
+        }
+        if (raw reads(a, t.text, "_RS")) { pass raw of_int(a.rs, t.loc); }
+    }
     int32:index = raw symbol_for(a, relay full_name(a, t.text));
     Symbol:s = a.symbols[index => int64];
     pick (s.what) {
@@ -299,7 +326,9 @@ func:function = Value(Asm->:a, Token:t) {
     bool:was = a.plus_c;
     a.plus_c = false;
     relay expect(a, Tok.Open, "a (");
+    relay go_deeper(a, 3i64);
     Value:v = relay call(a, t);
+    drop come_up(a, 3i64);
     relay expect(a, Tok.Close, "a )");
     a.plus_c = was;
     pass v;
@@ -324,11 +353,22 @@ func:call = Value(Asm->:a, Token:t) {
         },
         (Word.Def)      {
             Token:name = relay take_name(a);
-            if (name.tok == Tok.At) { pass raw of_int(1i64, t.loc); }
+            if (name.tok == Tok.Colon) {
+                int64:c = relay peek(a);
+                if (c == PLUS || c == MINUS) {
+                    int64:n = 0i64;
+                    while (relay peek(a) == c) unbounded { drop skip(a); n = n + (is (c == PLUS) : 1i64 : -1i64); }
+                    int64:index = relay nearby_index(a, n);
+                    pass raw of_int(is (index < a.nearby_seen) : 1i64 : 0i64, t.loc);
+                }
+            }
+            if (name.tok == Tok.At) { pass raw of_int(is (a.place.section >= 0i32) : 1i64 : 0i64, t.loc); }
             if (name.tok != Tok.Name) { relay refuse_at(a, name.loc, `a name belongs here, not &{raw shown(a, name)}`); }
             if (raw reads(a, name.text, "_NARG")) { pass raw of_int(is (a.top.call >= 0i32) : 1i64 : 0i64, t.loc); }
             if (raw reads(a, name.text, "_RS")) { pass raw of_int(1i64, t.loc); }
             if (raw reads(a, name.text, "__SCOPE__")) { pass raw of_int(is (a.place.section >= 0i32) : 1i64 : 0i64, t.loc); }
+            if (raw reads(a, name.text, ".")) { pass raw of_int(is (a.place.scope >= 0i32) : 1i64 : 0i64, t.loc); }
+            if (raw reads(a, name.text, "..")) { pass raw of_int(is (a.place.local >= 0i32) : 1i64 : 0i64, t.loc); }
             int32:s = raw find(a, relay full_name(a, name.text));
             bool:there = false;
             if (s >= 0i32) { there = a.symbols[s => int64].what != What.Unknown; }
@@ -360,7 +400,15 @@ func:call = Value(Asm->:a, Token:t) {
 // A label's name after BANK or SECTION: its symbol.
 func:label_here = int32(Asm->:a, bool:defined) {
     Token:t = relay take(a, true);
+    if (t.tok == Tok.Nearby) {
+        int64:at = relay nearby_index(a, t.value);
+        if (defined && at >= a.nearby_seen) { relay refuse_at(a, t.loc, "this nearby label hasn't been defined yet"); }
+        pass raw nearby_symbol(a, at);
+    }
     if (t.tok != Tok.Name) { relay refuse_at(a, t.loc, `a label belongs here, not &{raw shown(a, t)}`); }
+    if (raw is_built_in(a, t.text) && (t.value == 1i64 || a.pool[t.text.at] != 46u8)) {
+        relay refuse_at(a, t.loc, `"&{raw text_of(a, t.text)}" isn't a label`);
+    }
     int32:index = raw symbol_for(a, relay full_name(a, t.text));
     Symbol:s = a.symbols[index => int64];
     if (s.what != What.Label && (defined || s.what != What.Unknown)) {
@@ -383,21 +431,23 @@ func:bank_function = Num(Asm->:a) {
     if (t.tok == Tok.At) {
         a.peeked = false;
         int32:s = relay section_now(a);
-        int64:bank = raw bank_of(a, s);
+        // In a LOAD, RGBASM gives the bank of the section around it when that's known now.
+        int64:bank = raw bank_of(a, a.place.section);
         if (bank >= 0i64) { pass raw number(bank); }
         pass raw about_section(a, Op.BankOfSection, a.sections[s => int64].name);
     }
-    if (t.tok == Tok.Name) {
+    if (t.tok == Tok.Name || t.tok == Tok.Nearby) {
         int32:index = relay label_here(a, false);
         Symbol:s = a.symbols[index => int64];
         if (s.what == What.Label) {
             int64:bank = raw bank_of(a, s.section);
             if (bank >= 0i64) { pass raw number(bank); }
         }
+        a.symbols[index => int64].used = true;
         pass raw waiting(a, Op.BankOfSymbol, index, 0i64);
     }
     Span:name = relay text_here(a);
-    int32:s = raw find_section(a, name);
+    int32:s = raw seen_section(a, name);
     if (s >= 0i32) {
         int64:bank = raw bank_of(a, s);
         if (bank >= 0i64) { pass raw number(bank); }
@@ -416,6 +466,28 @@ func:region_here = Region?(Asm->:a) {
 
 func:size_function = Num(Asm->:a) {
     Token:t = relay look(a, true);
+    if (t.tok == Tok.OpenSquare) {
+        a.peeked = false;
+        Token:r = relay take(a, true);
+        if (r.tok != Tok.Keyword || !(r.word == Word.Bc || r.word == Word.De || r.word == Word.Hl || r.word == Word.Hli || r.word == Word.Hld)) {
+            relay refuse_at(a, r.loc, `SIZEOF takes [bc], [de], [hl], [hl+] or [hl-], not &{raw shown(a, r)}`);
+        }
+        if (r.word == Word.Hl) {
+            Token:next = relay look(a, false);
+            if (next.tok == Tok.Operator && (next.op == Op.Plus || next.op == Op.Minus)) { a.peeked = false; }
+        }
+        relay expect(a, Tok.CloseSquare, "a ]");
+        pass raw number(1i64);
+    }
+    if (t.tok == Tok.Keyword && (t.word == Word.High || t.word == Word.Low)) {
+        a.peeked = false;
+        relay expect(a, Tok.Open, "a (");
+        Token:r = relay take(a, true);
+        bool:pair = r.tok == Tok.Keyword && (r.word == Word.Bc || r.word == Word.De || r.word == Word.Hl || (r.word == Word.Af && t.word == Word.High));
+        if (!pair) { relay refuse_at(a, r.loc, `a register pair belongs here, not &{raw shown(a, r)}`); }
+        relay expect(a, Tok.Close, "a )");
+        pass raw number(1i64);
+    }
     if (t.tok == Tok.Keyword) {
         if (t.word == Word.Bc || t.word == Word.De || t.word == Word.Hl || t.word == Word.Af || t.word == Word.Sp) {
             a.peeked = false;
@@ -433,7 +505,7 @@ func:size_function = Num(Asm->:a) {
         pass raw number(it.size);
     }
     Span:name = relay text_here(a);
-    int32:s = raw find_section(a, name);
+    int32:s = raw seen_section(a, name);
     if (s >= 0i32) {
         if (a.sections[s => int64].finished) { pass raw number(a.sections[s => int64].size); }
     }
@@ -447,9 +519,9 @@ func:start_function = Num(Asm->:a) {
         pass raw number(it.start);
     }
     Span:name = relay text_here(a);
-    int32:s = raw find_section(a, name);
+    int32:s = raw seen_section(a, name);
     if (s >= 0i32) {
-        if (a.sections[s => int64].org >= 0i64) { pass raw number(a.sections[s => int64].org); }
+        if (a.sections[s => int64].seen.org >= 0i64) { pass raw number(a.sections[s => int64].seen.org); }
     }
     pass raw about_section(a, Op.StartOfSection, name);
 };

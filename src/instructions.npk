@@ -311,8 +311,19 @@ func:go_near = bool(Asm->:a, Operand:x, Operand:y) {
     int64:c = raw cond_in(x);
     if (to.form != Form.Number || (y.form != Form.Nothing && c < 0i64)) { pass false; }
     // The distance is from the end of the instruction.
-    Num:from = raw two(a, Op.Plus, relay pc(a), raw number(2i64));
-    to.num = raw two(a, Op.Minus, to.num, from);
+    Num:here = relay pc(a);
+    bool:near = false;
+    if (!to.num.known && !here.known) {
+        // An address in the same section is a known distance away.
+        Node:p = a.nodes[to.num.node => int64];
+        Node:q = a.nodes[here.node => int64];
+        near = p.op == Op.Here && q.op == Op.Here && p.a == q.a;
+        if (near) { to.num = raw number(p.value - q.value - 2i64); }
+    }
+    if (!near) {
+        Num:from = raw two(a, Op.Plus, here, raw number(2i64));
+        to.num = raw two(a, Op.Minus, to.num, from);
+    }
     relay code_with(a, is (y.form == Form.Nothing) : 18hexi64 : 20hexi64 + c * 8i64, to, Fit.Jump);
     pass true;
 };

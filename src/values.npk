@@ -29,8 +29,9 @@ pub func:waiting = Num(Asm->:a, Op:op, int32:about, int64:value) never fails {
 
 // An address: `offset` bytes into a section.
 pub func:address = Num(Asm->:a, int32:section, int64:offset) never fails {
-    int64:org = a.sections[section => int64].org;
-    if (org >= 0i64) { pass raw number(org + offset); }
+    int64:s = section => int64;
+    int64:org = a.sections[s].seen.org;
+    if (org >= 0i64) { pass raw number(org + offset - a.sections[s].seen_from); }
     pass raw waiting(a, Op.Here, section, offset);
 };
 
@@ -39,9 +40,45 @@ pub func:symbol_value = Num(Asm->:a, int32:index) never fails {
     Symbol:s = a.symbols[index => int64];
     pick (s.what) {
         (What.Constant, What.Variable) { pass raw number(s.value); },
-        (What.Label) { pass raw address(a, s.section, s.value); },
-        (What.Unknown, What.Text, What.Macro) { pass raw waiting(a, Op.Symbol, index, 0i64); }
+        (What.Label) {
+            Num:n = raw address(a, s.section, s.value);
+            // Which label it is, for PURGE.
+            if (!n.known) { a.nodes[n.node => int64].b = index; }
+            pass n;
+        },
+        (What.Unknown, What.Text, What.Macro) {
+            a.symbols[index => int64].used = true;
+            pass raw waiting(a, Op.Symbol, index, 0i64);
+        }
     }
+};
+
+// Marks every symbol that the expression at `node` refers to as one that can't be purged.
+func:hold = NIL(Asm->:a, int32:node, List<int32>->:todo) never fails {
+    drop list_push(todo, node);
+    while (todo.count > 0i64) unbounded {       // each node is looked at once
+        Node:n = a.nodes[(raw list_pop(todo)) => int64];
+        pick (n.op) {
+            (Op.Symbol, Op.BankOfSymbol) { a.symbols[n.a => int64].held = true; },
+            (Op.Here) { if (n.b >= 0i32) { a.symbols[n.b => int64].held = true; } },
+            (Op.Number, Op.BankOfSection, Op.SizeOfSection, Op.StartOfSection) { },
+            (Op.Negate, Op.Complement, Op.Not, Op.High, Op.Low, Op.BitWidth, Op.TzCount) { drop list_push(todo, n.a); },
+            (*) { drop list_push(todo, n.a); drop list_push(todo, n.b); }
+        }
+    }
+    pass NIL;
+};
+
+// Whether a value that waits for the addresses refers to `index`.
+pub func:is_held = bool(Asm->:a, int32:index) never fails {
+    if (a.held_patches < a.patches.count || a.held_checks < a.checks.count) {
+        List<int32>:todo = raw list_init::<int32>(16i64);
+        for (int64:i in a.held_patches...a.patches.count) { drop hold(a, a.patches[i].node, @todo); }
+        for (int64:i in a.held_checks...a.checks.count) { drop hold(a, a.checks[i].node, @todo); }
+        a.held_patches = a.patches.count;
+        a.held_checks = a.checks.count;
+    }
+    pass a.symbols[index => int64].held;
 };
 
 pub func:one = Num(Asm->:a, Op:op, Num:x) never fails {
@@ -58,9 +95,10 @@ pub func:one = Num(Asm->:a, Op:op, Num:x) never fails {
 func:settled_low = int64?(Asm->:a, Num:x, int64:bits) never fails {
     Node:n = a.nodes[x.node => int64];
     if (n.op != Op.Here) { pass NIL; }
-    int64:align = a.sections[n.a => int64].align;
-    if (align < bits) { pass NIL; }
-    pass (a.sections[n.a => int64].align_to + n.value) & ((1i64 << bits) - 1i64);
+    int64:s = n.a => int64;
+    Wanted:seen = a.sections[s].seen;
+    if (seen.align < bits) { pass NIL; }
+    pass (seen.align_to + n.value - a.sections[s].seen_from) & ((1i64 << bits) - 1i64);
 };
 
 pub func:is_zero = bool(Num:x) pure never fails { pass x.known && x.value == 0i64; };

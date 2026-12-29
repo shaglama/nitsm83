@@ -42,10 +42,14 @@ func:head = Head(Asm->:a, Loc:loc) {
     Token:t = relay look(a, true);
     if (t.tok == Tok.Keyword && t.word == Word.Union) { style = Style.Union; a.peeked = false; }
     if (t.tok == Tok.Keyword && t.word == Word.Fragment) { style = Style.Fragment; a.peeked = false; }
+    Loc:named_at = a.here;
     Span:name = relay text_here(a);
+    for (int64:i in 0i64...name.len) {
+        if (a.pool[name.at + i] == 0u8) { relay refuse_at(a, named_at, "a section's name can't have a \\0 in it"); }
+    }
     relay expect(a, Tok.Comma, "a comma, and then the type of the section,");
     Region:region = relay region_word(a);
-    Wanted:w = Wanted{ org: -1i64, bank: -1i64, align: 0i64, align_to: 0i64 };
+    Wanted:w = raw anywhere();
     if (relay took(a, Tok.OpenSquare)) {
         w.org = relay known_here(a);
         if (w.org < 0i64 || w.org > 0FFFFhexi64) { relay refuse_at(a, loc, `there is no address &{raw hex(w.org)}`); }
@@ -199,11 +203,12 @@ pub func:space_to_align = int64(Asm->:a, Loc:loc) {
     bool:loading = a.place.load >= 0i32;
     int64:s = (is (loading) : a.place.load : a.place.section) => int64;
     int64:at = is (loading) : a.place.load_at : a.place.at;
-    int64:org = a.sections[s].org;
-    int64:known = is (org >= 0i64 || a.sections[s].align > w.align) : w.align : a.sections[s].align;
+    Wanted:seen = a.sections[s].seen;
+    int64:org = seen.org;
+    int64:known = is (org >= 0i64 || seen.align > w.align) : w.align : seen.align;
     int64:mask = (1i64 << (known & 31i64)) - 1i64;
-    int64:from = is (org >= 0i64) : org : a.sections[s].align_to;
-    int64:count = (w.align_to - (from + at)) & mask;
+    int64:from = is (org >= 0i64) : org : seen.align_to;
+    int64:count = (w.align_to - (from + at - a.sections[s].seen_from)) & mask;
     relay constrain(a, s =>! int32, w, at + count, loc);
     pass count;
 };

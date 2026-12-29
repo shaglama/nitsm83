@@ -8,6 +8,8 @@
 --ram 3 --not-japanese --version 7 | -r 3 -j -n 7
 --cartridge 0xEA --version $FF | -m 0xEA -n 255
 --cartridge ROM | -m ROM
+--cartridge ROM_ONLY | -m ROM
+--cartridge rom_only | -m ROM
 --cartridge MBC1 | -m MBC1
 --cartridge MBC1+RAM | -m MBC1+RAM
 --cartridge MBC1+RAM+BATTERY | -m MBC1+RAM+BATTERY

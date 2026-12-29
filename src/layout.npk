@@ -15,7 +15,10 @@ fixed int64:BANK_LISTS = 65536i64;
 
 // The placed sections, as a list for each bank of each region, in the order of their
 // addresses. `heads` has each list's first, and `after` the one that follows a section.
-struct:Shelves = { List<int32>:heads; List<int32>:after; };
+// `gaps` is no less than the largest free space in each list, so that a full bank can be
+// passed over at once.
+// `packed` is the last section of the run that fills a list from its start with no gap.
+struct:Shelves = { List<int32>:heads; List<int32>:after; List<int64>:gaps; List<int32>:packed; };
 
 // With --flat-wram there's no WRAMX, and with --tiny no ROMX: their sections go in the
 // region before, which is larger then.
@@ -50,14 +53,27 @@ func:spot_in = Spot(Asm->:a, Shelves->:shelves, int64:s, Area:r, int64:list) nev
     int64:size = a.sections[s].size;
     int64:org = a.sections[s].org;
     int64:at = is (org >= 0i64) : org : raw next_fit(a, s, r.start);
-    if (size == 0i64) { pass Spot{ at: at, before: -1i32 }; }
+    if (size == 0i64) { pass Spot{ at: is (at <= r.start + r.size) : at : -1i64, before: -1i32 }; }
+    if (org < 0i64 && shelves.gaps[list] < size) { pass Spot{ at: -1i64, before: -1i32 }; }
     int32:before = -1i32;
     int32:next = shelves.heads[list];
+    int64:free_from = r.start;
+    int64:largest = 0i64;
+    int32:packed = shelves.packed[list];
+    if (org < 0i64 && packed >= 0i32) {
+        before = packed;
+        next = shelves.after[packed => int64];
+        free_from = a.sections[packed => int64].org + a.sections[packed => int64].size;
+        at = raw next_fit(a, s, free_from);
+    }
     while (next >= 0i32) unbounded {            // the list is as long as there are sections
         int64:n = next => int64;
         int64:start = a.sections[n].org;
         if (at + size <= start) { pass Spot{ at: at, before: before }; }
+        if (start - free_from > largest) { largest = start - free_from; }
+        if (org < 0i64 && start == free_from && before == shelves.packed[list]) { shelves.packed[list] = next; }
         int64:stop = start + a.sections[n].size;
+        free_from = stop;
         if (at < stop) {
             if (org >= 0i64) { pass Spot{ at: -1i64, before: next }; }
             at = raw next_fit(a, s, stop);
@@ -65,6 +81,8 @@ func:spot_in = Spot(Asm->:a, Shelves->:shelves, int64:s, Area:r, int64:list) nev
         before = next;
         next = shelves.after[n];
     }
+    int64:tail = r.start + r.size - free_from;
+    shelves.gaps[list] = is (tail > largest) : tail : largest;
     pass Spot{ at: is (at + size <= r.start + r.size) : at : -1i64, before: before };
 };
 
@@ -184,8 +202,15 @@ func:in_order = List<int32>(Asm->:a) never fails {
 
 // Gives every section its address and its bank.
 pub func:lay_out = NIL(Asm->:a) {
-    Shelves:shelves = Shelves{ heads: raw list_init::<int32>(BANK_LISTS + 270i64), after: raw list_init::<int32>(a.sections.count + 1i64) };
-    for (int64:i in 0i64...BANK_LISTS + 270i64) { drop list_push(@shelves.heads, -1i32); }
+    Shelves:shelves = Shelves{
+        heads: raw list_init::<int32>(BANK_LISTS + 270i64), after: raw list_init::<int32>(a.sections.count + 1i64),
+        gaps: raw list_init::<int64>(BANK_LISTS + 270i64), packed: raw list_init::<int32>(BANK_LISTS + 270i64)
+    };
+    for (int64:i in 0i64...BANK_LISTS + 270i64) {
+        drop list_push(@shelves.heads, -1i32);
+        drop list_push(@shelves.gaps, 10000hexi64);
+        drop list_push(@shelves.packed, -1i32);
+    }
     for (int64:i in 0i64...a.sections.count) { drop list_push(@shelves.after, -1i32); }
     List<int32>:order = raw in_order(a);
     for (int64:i in 0i64...order.count) { relay place_section(a, @shelves, order[i] => int64); }

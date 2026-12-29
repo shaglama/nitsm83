@@ -259,3 +259,6 @@ refused
 refused
 == large-maps
 ROM 821f0dda1a4492de795bf62cbed38934702c7ec1e4aff4a77afaf0973d658645
+== same-const
+ROM 9c4585a03e886cc923878087649b88dbe33f1dc59372660f75412625cea354cc
+2a answer

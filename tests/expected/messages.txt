@@ -349,9 +349,9 @@ snippet:7:1: error: no LOAD is waiting for this ENDL
        | ^
 1 error, so there's no ROM
 == SECTION "a",ROM0[0]\n.x nop
-snippet:2:1: error: there's no label above for ".x" to belong to
+snippet:2:4: error: there's no label above for ".x" to belong to
      2 | .x nop
-       | ^
+       |    ^
 1 error, so there's no ROM
 == section "zz",wram0\nload "yy",wramx\nds 1\nendl
 snippet:2:1: error: a LOAD's bytes go in the section around it, so that has to be in ROM
@@ -370,14 +370,14 @@ snippet:4:1: error: no LOAD is waiting for this ENDL
        | ^
 2 errors, so there's no ROM
 == SECTION "sa",ROM0[0]\nlab:\n.a\nload "r",wram0\n.b db 1\nxx: db 1\n.c db 2\nendl\n.d db 3
-snippet:5:1: error: there's no label above for ".b" to belong to
+snippet:5:4: error: there's no label above for ".b" to belong to
      5 | .b db 1
-       | ^
+       |    ^
 1 error, so there's no ROM
 == SECTION "sa",ROM0[0]\nlab:\n.a\nload "r",wram0\nxx: db 1\n.c db 2\nsection "q",rom0\n.d db 3
-snippet:8:1: error: there's no label above for ".d" to belong to
+snippet:8:4: error: there's no label above for ".d" to belong to
      8 | .d db 3
-       | ^
+       |    ^
 1 error, so there's no ROM
 == macro m\nendm\nmacro m\nendm
 snippet:3:7: error: "m" is already defined, at snippet:1
@@ -410,9 +410,9 @@ snippet:5:1: error: a label has to be in a SECTION, and none has begun
 error: a PUSHS has no POPS
 2 errors, so there's no ROM
 == SECTION "sa",ROM0[0]\nlab:\n.loc\nsection "q",rom0\n.loc2
-snippet:5:1: error: there's no label above for ".loc2" to belong to
+snippet:5:6: error: there's no label above for ".loc2" to belong to
      5 | .loc2
-       | ^
+       |      ^
 1 error, so there's no ROM
 == def x equ 5\npurge x\nprintln def(x)\npurge nothere
 $0
@@ -443,7 +443,10 @@ snippet:3:5: error: "__SCOPE__" is built in, and can't be defined
 snippet:4:7: error: "_RS" is built in, and can't be purged
      4 | purge _RS
        |       ^
-4 errors, so there's no ROM
+snippet:5:7: error: "__RGBDS_MAJOR__" is built in, and can't be defined
+     5 | redef __RGBDS_MAJOR__ equ 5
+       |       ^
+5 errors, so there's no ROM
 == rsset 5\ndef aa rb\ndef bb rw 2\ndef cc rl\nprintln aa,bb,cc,_RS\nrsreset\nprintln _RS\nredef cc rb
 $5$6$A$E
 $0
@@ -480,7 +483,7 @@ snippet:3:1: error: WRAMX has no bank 9
        | ^
 2 errors, so there's no ROM
 == section "a",rom0[$4000]\ndb 1
-snippet:1:1: error: the section "a" (1 byte, at $4000) goes past the end of ROM0, at $3FFF
+snippet:1:1: error: ROM0 goes from $0000 to $3FFF, and $4000 isn't in it
      1 | section "a",rom0[$4000]
        | ^
 1 error, so there's no ROM
@@ -1374,9 +1377,9 @@ snippet:3:8: error: only labels and numbers can be exported, and this is neither
        |        ^
 1 error, so there's no ROM
 == OPT Q8,,\nPRINTLN 1.0
-snippet:1:8: error: an option belongs here
+snippet:1:5: error: an option belongs here
      1 | OPT Q8,,
-       |        ^
+       |     ^
 $100
 1 error, so there's no ROM
 == SECTION "a",ROM0\nadd sp, 127\nadd sp, 128\nadd sp, -128\nadd sp, -129\nld hl, sp + 200\nld hl, sp - 200
@@ -1513,6 +1516,23 @@ snippet:4:1: error: this IF has had its ELSE
      4 | else
        | ^
 1 error, so there's no ROM
+== SECTION "s",ROM0\nPRINTLN 2 &4
+$2
+snippet:2:11: error: this line should end here, and goes on with a number
+     2 | PRINTLN 2 &4
+       |           ^
+1 error, so there's no ROM
+== SECTION "s",ROM0\nPRINTLN 5 %1
+$5
+snippet:2:11: error: this line should end here, and goes on with a number
+     2 | PRINTLN 5 %1
+       |           ^
+1 error, so there's no ROM
+== SECTION "s",ROM0\nP:\n.y: :nop
+snippet:3:5: error: a second label goes on a line of its own
+     3 | .y: :nop
+       |     ^
+1 error, so there's no ROM
 == tests/messages/files.asm
 files.asm:2:5: error: "trace.inc" has 41 bytes, and this starts at 10000
      2 |     INCBIN "trace.inc", 10000
@@ -1608,9 +1628,9 @@ old.asm:6:1: error: to give "count" a value, write DEF count = ...
 old.asm:7:1: error: to define "field", write DEF field RB ...
      7 | field RB 1
        | ^
-old.asm:8:9: error: the name of a macro belongs here, not the end of the line
+old.asm:8:4: error: to define a macro, write MACRO name
      8 | m: MACRO
-       |         ^
+       |    ^
 old.asm:10:5: error: "GLOBAL" isn't used here: labels in other files are found by themselves; to share one, use EXPORT
     10 |     GLOBAL five
        |     ^
@@ -1816,6 +1836,10 @@ nitsm83: --maker takes two characters (nitsm83 --help lists the options)
 == nitsm83 program.asm --cartridge MBC9
 nitsm83: there's no kind of cartridge "MBC9" (nitsm83 --help lists the options)
 (2)
+== nitsm83 program.asm --cartridge ROM_ONLY
+== nitsm83 program.asm --precision=.8
+== nitsm83 program.asm --title=TEST
+== nitsm83 program.asm --pad=%1
 == nitsm83 program.asm --title ABCDEFGHIJKLMNOPQ
 nitsm83: that title is 17 characters long, and there's room for 16 (nitsm83 --help lists the options)
 (2)

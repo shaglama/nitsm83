@@ -45,16 +45,24 @@ pub func:region_of = Region?(Word:w) never fails {
 
 // The section with this name, or -1.
 pub func:find_section = int32(Asm->:a, Span:name) never fails {
-    for (int64:i in 0i64...a.sections.count) {
-        if (raw same(a, a.sections[i].name, name)) { pass i =>! int32; }
-    }
+    pass raw section_named(a, name);
+};
+
+// The section with this name, if the source file being read has it, or -1.
+pub func:seen_section = int32(Asm->:a, Span:name) never fails {
+    int32:s = raw section_named(a, name);
+    if (s >= 0i32 && a.sections[s => int64].seen_in == a.file_number) { pass s; }
     pass -1i32;
 };
 
-// The bank it will be in, or -1 while that's open.
+// The bank it will be in, as far as the source file being read knows, or -1 while
+// that's open. --dmg leaves VRAM one bank, but only when the sections are placed.
 pub func:bank_of = int64(Asm->:a, int32:section) never fails {
     int64:s = section => int64;
-    if (a.sections[s].bank >= 0i64) { pass a.sections[s].bank; }
-    Area:r = raw area(a, a.sections[s].region);
+    int64:bank = a.sections[s].seen.bank;
+    if (bank >= 0i64) { pass bank; }
+    Region:region = a.sections[s].region;
+    if (region == Region.Vram) { pass -1i64; }
+    Area:r = raw area(a, region);
     pass is (r.first_bank == r.last_bank) : r.first_bank : -1i64;
 };

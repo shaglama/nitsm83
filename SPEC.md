@@ -12,7 +12,7 @@ nitsm83 turns assembly source for the Game Boy's CPU, the SM83, into a finished 
 - **Undecided**: it's open, and a request can settle it.
 - **Left out**: there's no plan for it.
 
-As of 2026-12-24. The checks behind "checked" are at the end.
+As of 2026-12-28. The checks behind "checked" are at the end.
 
 ## 1. The command
 
@@ -41,9 +41,9 @@ nitsm83 main.asm sound.asm -I include -o game.gb --sym game.sym --title "MY GAME
 | `--no-warnings`, `--strict` | hide warnings, or make them errors |
 | `--max-errors N` | stop after N errors: 20 unless this says otherwise |
 
-`nitsm83 --help` lists them all. These names are nitsm83's own, not RGBDS's, except `-o`, `-I`, `-D` and `-P`.
+`nitsm83 --help` lists them all. These names are nitsm83's own, not RGBDS's, except `-o`, `-I`, `-D` and `-P`. An option and its value can be written together, as `--title=NAME`. A number can be decimal, or in base 16 after `$` or `0x`, 2 after `%` or `0b`, and 8 after `&` or `0o`. `--precision` can be written `.8` as well as `8`. `-` is standard input.
 
-**Files.** A name in `INCLUDE` or `INCBIN` is looked for as it's written, from the folder the command runs in, and then in each `-I` folder in turn. It isn't looked for beside the file that names it, and RGBASM doesn't either. Extensions mean nothing. Source can come in by a pipe, as `/dev/stdin`, and the ROM go out as `/dev/stdout`. **Checked.**
+**Files.** A name in `INCLUDE` or `INCBIN` is looked for as it's written, from the folder the command runs in, and then in each `-I` folder in turn. It isn't looked for beside the file that names it, and RGBASM doesn't either. Extensions mean nothing. Source can come in by a pipe, as `-` or `/dev/stdin`, and the ROM go out as `/dev/stdout`. **Checked.**
 
 **Exit codes. Checked** for 0 to 3.
 
@@ -110,7 +110,7 @@ Every instruction, in every form RGBASM has, and refused in every form it refuse
 | `INCLUDE`, `PRINT`, `PRINTLN`, `ASSERT`, `STATIC_ASSERT`, `WARN`, `FAIL` | checked |
 | `CHARMAP`, `NEWCHARMAP`, `SETCHARMAP`, `PUSHC`, `POPC` and the functions about them | checked |
 | `OPT` with `b`, `g`, `p`, `Q`; `PUSHO`, `POPO` | checked |
-| `BANK()`, `SIZEOF()`, `STARTOF()`, `SECTION()` | checked |
+| `BANK()`, `SIZEOF()`, `STARTOF()`, `SECTION()`, including `SIZEOF([hl])` and `SIZEOF(HIGH(bc))` | checked |
 | the `?` that keeps a macro, a loop or a file out of the messages | checked |
 
 ### Left out
@@ -126,8 +126,7 @@ Every instruction, in every form RGBASM has, and refused in every form it refuse
 
 - `OPT W...` and `OPT r...` are read and do nothing: nitsm83 has its own warnings, fewer than RGBASM's.
 - Files, macros and loops can be 128 levels deep. RGBASM stops at 64, so stay below that.
-- nitsm83 takes a few things that RGBASM doesn't: `STARTOF(VRAM)` in an `IF`, `2 &4` and `5 %1` with no blank after the operator, and a directive after a label, as in `x: REPT 4`. Check generated code with RGBASM too if it's to work with both.
-- `PURGE` refuses a name that was exported and never defined.
+- nitsm83 takes `STARTOF(VRAM)` in an `IF`, which RGBASM refuses because the address isn't known yet. Check generated code with RGBASM too if it's to work with both.
 - `STRCMP` gives -1, 0 or 1, as the RGBDS manual says. RGBASM itself can give any negative or positive number.
 - `__NITSM83__` is defined, as 1, and only in nitsm83. `__RGBDS_MAJOR__`, `__RGBDS_MINOR__` and `__RGBDS_PATCH__` are 1, 0 and 4, so that source that asks for a version accepts it.
 
@@ -137,8 +136,8 @@ Every instruction, in every form RGBASM has, and refused in every form it refuse
 
 - A name begins with a letter or `_` and goes on with letters, digits, `_`, `#`, `$` and `@`. Upper and lower case differ in names, and don't in reserved words.
 - **The reserved words are the trap.** `a`, `b`, `c`, `d`, `e`, `h`, `l`, `sp`, `z`, `nc`, `set`, `load`, `bank`, `high`, `low`, `div`, `log`, `align`, `for`, `break`, `union`, `print`, `section`, `strlen` and about 150 others can't name anything, in any mix of case. Give every generated name a prefix such as `f_` or `v_`, and none can ever clash.
-- A **local label** begins with a dot and belongs to the last label that has none: `.loop` under `Main` is `Main.loop`, and can be used from elsewhere by that name. The same `.loop` can be under any number of labels. A name has one dot at most. A `SECTION` ends the scope, so a local label can't be the first in a section.
-- A label belongs to its file unless it's exported, with `::` or `EXPORT`. An exported name can be in only one file. Names from other files need no declaration.
+- A **local label** begins with a dot and belongs to the last label that has none: `.loop` under `Main` is `Main.loop`, and can be used from elsewhere by that name. The same `.loop` can be under any number of labels. A name has one dot at most. A `SECTION` ends the scope, so a local label can't be the first in a section. The colon after a local label can come after blanks, as in `.loop : nop`, and can be left out.
+- A label belongs to its file unless it's exported, with `::` or `EXPORT`. An exported name can be in only one file, unless both files export the same number. Names from other files need no declaration.
 
 ### Limits
 
@@ -150,7 +149,7 @@ What was run is what's **checked** here. nitsm83 sets no limit of its own unless
 | Length of a label | none | 50,000 characters |
 | Values in one `DB` | none | 6,000 |
 | Labels | none | 200,000 |
-| Sections | none | 4,000 |
+| Sections | none | 20,000 |
 | Macros | none | 5,000 |
 | Arguments of a macro | none | 1,000 |
 | Turns of a loop | none | 300,000 |
@@ -185,6 +184,7 @@ ENDM
 **Checked:** in 1,200 random layouts, every section got the address and bank that `rgblink` gives it.
 
 - A section that has no address goes to the lowest free one in the first bank with room. Larger ones are placed before smaller, and those that say more about where they go before those that say less. Don't count on two sections being neighbours: what has to be together goes in one section.
+- `ALIGN[16, offset]` settles every bit of the address, so `@` is a constant there, as it is in a section with an address of its own.
 - **A section of `ROM0` with no address can land on the interrupt vectors**, `$0000` to `$0067`, or on the header. Reserve what's needed with fixed sections. nitsm83 warns when one lands on the header, and not for the vectors.
 - `ROMX` begins at bank 1, and new banks are added as they're needed. A function there can only run while its bank is in place. `BANK(name)` gives the bank to select, and the code that selects banks has to be in `ROM0`. One section for each function lets nitsm83 fill the banks well.
 - `WRAM0` is `$C000` to `$CFFF`. `WRAMX` is `$D000` to `$DFFF`, and has banks 1 to 7 that only the Color has. For the original Game Boy give `--dmg`, and use only `WRAM0`, which then goes to `$DFFF`.
@@ -236,7 +236,7 @@ v_stack_top:
 - writes what the header options give, and leaves the other bytes as the source has them;
 - writes the header's checksum at `$014D` and the ROM's at `$014E`.
 
-`--cartridge` takes a number or a name, such as `MBC1+RAM+BATTERY`. The source only has to reserve `$0100` to `$014F`, as above.
+`--cartridge` takes a number or a name, such as `MBC1+RAM+BATTERY`. `ROM_ONLY` is `$00`, as `ROM` is, and `POCKET_CAMERA` and `TAMA5` are the same as the names with a `+`. The source only has to reserve `$0100` to `$014F`, as above.
 
 **nitsm83 never writes Nintendo's logo**, and doesn't have it. `$0104` to `$0133` stay as the source has them, which is zeros in the program above. An emulator that starts a ROM without the console's boot ROM, as nitdmg does, runs it. A real Game Boy compares those bytes with its own copy and stops if they differ.
 
@@ -264,7 +264,7 @@ Each of these compared nitsm83's output with that of RGBDS 1.0.4:
 
 - 195,352 lines, every instruction's name with every pair of 65 operands, right and wrong: the same 2,153 accepted, and the same bytes for each;
 - test files for arithmetic, fixed-point numbers, strings, symbols, macros, loops, sections and character maps: the same ROM, symbols and printed text;
-- 335 short sources, one for each odd case we could think of, and 3,000 more with something in them changed at random: the same ones refused, and the same result for the rest;
+- 345 short sources, one for each odd case we could think of, and 3,000 more with something in them changed at random: the same ones refused, and the same result for the rest;
 - 1,200 files of random sections, with and without `--tiny`, `--dmg` and `--flat-wram`: the same ROM and symbols;
 - Carbon Core, a small original game by a member of the team, and [µCity](https://github.com/AntonioND/ucity), a city builder of 88 files: the same ROM and symbols;
 - 44 more public source files that weren't written for this: the same ROM and symbols;

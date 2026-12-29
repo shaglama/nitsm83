@@ -1,6 +1,6 @@
 # What nitsm83 found out about Nitpick
 
-nitsm83 is also a test of the language it's written in: a program that is mostly text, lists and names, where [nitdmg](https://github.com/shaglama/nitdmg) is mostly bytes and timing. This is what was met on the way, with a small program in [findings/](findings/) where one shows it. The compiler is the pinned one: commit `f3143f65`, with LLVM 20.1.8.
+nitsm83 is also a test of the language it's written in: a program that is mostly text, lists and names, where [nitdmg](https://github.com/shaglama/nitdmg) is mostly bytes and timing. This is what was met on the way, with a small program in [findings/](findings/) where one shows it. The compiler is the pinned one: commit `2ab8d2c4`, with LLVM 20.1.8.
 
 **No wrong code and no silent failure has turned up.** `-O0` and `-O2` give the same results everywhere, and every wrong byte in a ROM was nitsm83's own mistake.
 
@@ -36,4 +36,4 @@ This is nitdmg's finding 4, met again with 25 modules: an error in `src/expr.npk
 - **`limit` and the wrapping operators** for the 32-bit arithmetic of the language: the values are `int64`s that a rule holds to 32 bits, and Z3 proves that no operator can overflow on them.
 - **The borrow checker**, in a program that grows lists while it reads them. Each refusal was a place where a list could have moved.
 - **`nproc`.** Starting nitsm83 from another Nitpick program took thirty lines ([examples/run_nitsm83.npk](examples/run_nitsm83.npk)), and worked the first time it compiled.
-- **Speed.** The 6,500 lines go through `npkc` in two seconds, and the result assembles a source of 5.8 MB in two.
+- **Speed.** The 7,400 lines go through `npkc` in two seconds, and the result assembles a source of 5.8 MB in two.

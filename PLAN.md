@@ -20,28 +20,28 @@ The judge is [RGBDS](https://rgbds.gbdev.io) 1.0.4: what it makes of every test 
 - A failure is reported, not hidden.
 - Nothing of anyone else's is committed: no games, no logo, no test programs. `scripts/fetch-roms.sh` fetches public sources at pinned commits.
 
-## Results, 2026-12-24
+## Results, 2026-12-28
 
 | Gate | Result |
 |---|---|
 | `instructions` | 2,153 of 195,352 lines accepted, the same ones as RGBDS, with the same bytes |
-| `cases` | 18 of 18 the same: ROM, symbols and printed text |
-| `snippets` | 335 of 335 |
+| `cases` | 19 of 19 the same: ROM, symbols and printed text |
+| `snippets` | 345 of 345 |
 | `mangled` | 3,000 of 3,000 |
 | `layouts` | 1,200 of 1,200: ROM and symbols |
-| `headers` | 38 of 38 |
+| `headers` | 40 of 40 |
 | `roms` | 46 of 46: ROM and symbols |
 | `messages` | as they were read through |
 | Started from a Nitpick program | passes |
 | Run-time checks that Z3 proves can't fire | 28 of 28 in the modules that work on numbers alone |
-| Deliberate faults the tests catch | 129 of 129 |
-| Speed | a source of 5.8 MB with 200,000 labels and 4,000 sections in two seconds, on a 2.3 GHz Xeon in the cloud |
+| Deliberate faults the tests catch | 130 of 130 |
+| Speed | a source of 5.8 MB with 200,000 labels and 4,000 sections in two seconds; 20,000 character mappings in 0.02 seconds, and 20,000 sections in 0.04 |
 
 The results are the same at `-O0` and `-O2`. Nothing is known to fail.
 
 **Carbon Core** 1.1, as nitdmg has it, comes out byte for byte as Gemini shipped it. Its header has no logo, so nothing had to be left out of the comparison.
 
-**What mangling found.** More than 80,000 changed lines, and 16,000 whole files with one to three things changed, were compared once outside of these gates. That turned up about fifteen differences, among them how tightly `===` binds, `__SCOPE__` without braces, `jr:-` with no blank, numbers too large for 32 bits, an address past `$FFFF`, commas at the end of a line, a second `ELSE`, and an `IF` with no `ENDC` after a `BREAK`. All but these are fixed: nitsm83 still takes `2 &4`, `5 %1` and a directive after a label, and won't `PURGE` a name that was only exported.
+**What mangling found.** More than 80,000 changed lines, and 16,000 whole files with one to three things changed, were compared once outside of these gates. That turned up about fifteen differences, among them how tightly `===` binds, `__SCOPE__` without braces, `jr:-` with no blank, numbers too large for 32 bits, an address past `$FFFF`, commas at the end of a line, a second `ELSE`, and an `IF` with no `ENDC` after a `BREAK`. Those are fixed. nitsm83 still takes `STARTOF(VRAM)` in an `IF`, which RGBASM refuses.
 
 **What planted faults found.** The first round had 24 of 125 that nothing noticed. The tests written for those found two wrong results, `LOG(x, 1.0)` and what an index before the start of a string gives, and both are fixed.
 

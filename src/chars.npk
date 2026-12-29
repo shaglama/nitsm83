@@ -62,6 +62,29 @@ pub func:in_name = bool(int64:c) pure never fails {
     pass raw starts_name(c) || raw is_digit(c) || c == HASH || c == DOLLAR || c == AT;
 };
 
+// What's wrong with `c` as the digit `i` of the `base` digits that OPT b or g sets, or "".
+pub func:digit_fault = string(int64:c, int64:i, int64:base) never fails {
+    if (c >= ZERO && c < ZERO + base) {
+        if (c == ZERO + i) { pass ""; }
+        pass "a digit that a number has already can't stand for another";
+    }
+    if (raw is_digit(c) || raw is_letter(c) || c == DOT || c == HASH || c == AT) { pass ""; }
+    pass "a digit can be a letter, a number, ., # or @";
+};
+
+// What's wrong with the digits in `set`, a byte each and the highest last, or "".
+pub func:digits_fault = string(int64:set, int64:base) never fails {
+    for (int64:i in 0i64...base) {
+        int64:c = (set >> (((base - 1i64 - i) & 3i64) * 8i64)) & 0FFhexi64;
+        string:fault = raw digit_fault(c, i, base);
+        if (fault.len > 0i64) { pass fault; }
+        for (int64:k in 0i64...i) {
+            if (((set >> (((base - 1i64 - k) & 3i64) * 8i64)) & 0FFhexi64) == c) { pass "each digit needs a character of its own"; }
+        }
+    }
+    pass "";
+};
+
 // What a digit is worth in any base up to 16, or -1.
 pub func:digit = int64(int64:c) pure never fails
     ensures result >= -1i64 && result < 16i64 {

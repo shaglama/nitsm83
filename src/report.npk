@@ -11,20 +11,30 @@ use "./state.npk".*;
 
 fixed string:DIGITS = "0123456789abcdef";
 
-// In lower case, with at least `width` digits.
-func:small_hex = string(int64:v, int64:width) never fails {
-    string:s = "";
+// In lower case, with at least `width` digits, onto the end of `scratch`.
+func:small_hex = NIL(Asm->:a, int64:v, int64:width) never fails {
     int64:left = v & 0FFFFFFFFhexi64;
-    int64:i = 0i64;
-    while (left > 0i64 || i < width) decreases 16i64 - i {
-        uint8:c = DIGITS.ptr[left & 15i64];
-        uint8[1]:it = [c];
-        uint8[]:view = it[0i64...1i64];
-        s = string_concat(string_from_bytes(view.ptr, view.len), s);
-        left = left >> 4i64;
-        i = i + 1i64;
+    int64:n = 1i64;
+    while (n < 8i64 && (left >> (n * 4i64)) > 0i64) decreases 8i64 - n { n = n + 1i64; }
+    if (n < width) { n = width; }
+    while (n > 0i64) decreases n {
+        n = n - 1i64;
+        drop list_push(@a.scratch, DIGITS.ptr[(left >> ((n & 7i64) * 4i64)) & 15i64]);
     }
-    pass s;
+    pass NIL;
+};
+
+// Writes what's in `scratch` and empties it.
+func:put_scratch = NIL(Asm->:a, NioW->:out) {
+    if (a.scratch.count == 0i64) { pass NIL; }
+    relay put_view(a, out);
+    drop list_clear(@a.scratch);
+    pass NIL;
+};
+
+func:put_view = NIL(Asm->:a, NioW->:out) {
+    uint8[]:view = a.scratch[0i64...a.scratch.count];
+    pass relay nio_put(out, string_from_bytes(view.ptr, view.len));
 };
 
 #[derive(Copy)]
@@ -117,22 +127,31 @@ func:constants = List<Entry>(Asm->:a) never fails {
 // that's exported.
 pub func:write_symbols = NIL(Asm->:a, NioW->:out) {
     relay nio_line(out, "; made by nitsm83");
+    drop list_clear(@a.scratch);
     List<Entry>:list = raw labels(a);
     for (int64:i in 0i64...list.count) {
         Symbol:s = a.symbols[list[i].index => int64];
         int64:section = s.section => int64;
-        string:bank = raw small_hex(a.sections[section].bank, 2i64);
-        string:at = raw small_hex(a.sections[section].org + s.value, 4i64);
-        relay nio_line(out, `&{bank}:&{at} &{raw text_of(a, s.name)}`);
+        drop small_hex(a, a.sections[section].bank, 2i64);
+        drop add_char(a, 58i64);
+        drop small_hex(a, a.sections[section].org + s.value, 4i64);
+        drop add_char(a, 32i64);
+        drop add_span(a, s.name);
+        drop add_char(a, 10i64);
+        if (a.scratch.count > 32768i64) { relay put_scratch(a, out); }
     }
     List<Entry>:numbers = raw constants(a);
     for (int64:i in 0i64...numbers.count) {
         Symbol:s = a.symbols[numbers[i].index => int64];
         int64:v = s.value & 0FFFFFFFFhexi64;
         int64:width = is (v < 100hexi64) : 2i64 : (is (v < 10000hexi64) : 4i64 : 8i64);
-        relay nio_line(out, `&{raw small_hex(v, width)} &{raw text_of(a, s.name)}`);
+        drop small_hex(a, v, width);
+        drop add_char(a, 32i64);
+        drop add_span(a, s.name);
+        drop add_char(a, 10i64);
+        if (a.scratch.count > 32768i64) { relay put_scratch(a, out); }
     }
-    pass NIL;
+    pass relay put_scratch(a, out);
 };
 
 // --- the map ---------------------------------------------------------------------------------------
@@ -166,23 +185,43 @@ func:show_bank = NIL(Asm->:a, NioW->:out, List<int64>->:order, int64:from, int64
     pass NIL;
 };
 
+// The sections by where they are, and those at one place as they came, by merging
+// sorted runs.
+func:sections_in_order = List<int64>(Asm->:a) never fails {
+    int64:n = a.sections.count;
+    List<int64>:keys = raw list_init::<int64>(n + 1i64);
+    List<int64>:from = raw list_init::<int64>(n + 1i64);
+    List<int64>:to = raw list_init::<int64>(n + 1i64);
+    for (int64:i in 0i64...n) {
+        drop list_push(@keys, raw section_key(a, i));
+        drop list_push(@from, i);
+        drop list_push(@to, 0i64);
+    }
+    int64:run = 1i64;
+    while (run < n) decreases n - run {
+        int64:at = 0i64;
+        while (at < n) decreases n - at {
+            int64:middle = is (at + run < n) : at + run : n;
+            int64:stop = is (at + run * 2i64 < n) : at + run * 2i64 : n;
+            int64:i = at;
+            int64:j = middle;
+            for (int64:k in at...stop) {
+                bool:left = i < middle && (j >= stop || keys[from[i]] <= keys[from[j]]);
+                to[k] = is (left) : from[i] : from[j];
+                if (left) { i = i + 1i64; } else { j = j + 1i64; }
+            }
+            at = stop;
+        }
+        for (int64:k in 0i64...n) { from[k] = to[k]; }
+        run = run * 2i64;
+    }
+    pass from;
+};
+
 // Every bank that's used, and what's in it: an address, a size and a section's name.
 pub func:write_map = NIL(Asm->:a, NioW->:out) {
     relay nio_line(out, "Where nitsm83 put the sections: address, size in bytes, name.");
-    // There are few enough sections to sort them by putting each in its place.
-    List<int64>:order = raw list_init::<int64>(a.sections.count + 1i64);
-    for (int64:i in 0i64...a.sections.count) {
-        int64:key = raw section_key(a, i);
-        drop list_push(@order, i);
-        int64:k = i;
-        while (k > 0i64) decreases k {
-            int64:other = order[k - 1i64];
-            if (raw section_key(a, other) <= key) { break; }
-            order[k] = other;
-            k = k - 1i64;
-        }
-        order[k] = i;
-    }
+    List<int64>:order = raw sections_in_order(a);
     int64:from = 0i64;
     for (int64:i in 1i64..order.count) {
         bool:last = i == order.count;

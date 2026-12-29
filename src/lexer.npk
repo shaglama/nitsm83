@@ -10,43 +10,26 @@ use "./reader.npk".*;
 use "./state.npk".*;
 use "./words.npk".*;
 
-// --- the reserved words -------------------------------------------------------------------
-
-fixed int64:KEYWORD_SLOTS = 1024i64;
-
-pub func:fill_keywords = NIL(Asm->:a) never fails {
-    for (int64:i in 0i64...KEYWORD_SLOTS) { drop list_push(@a.keywords, 0i64); }
-    for (int64:i in 1i64...WORDS.len) {
-        Span:s = raw keep(a, WORDS[i]);
-        int64:at = raw slot_of(raw hash_word(a, s), KEYWORD_SLOTS);
-        while (a.keywords[at] != 0i64) unbounded { at = (at + 1i64) % KEYWORD_SLOTS; }     // it's five times too big
-        a.keywords[at] = i;
-    }
-    pass NIL;
-};
-
-func:hash_word = uint64(Asm->:a, Span:s) never fails {
-    uint64:h = 2166136261u64;
-    for (int64:i in 0i64...s.len) {
-        h = (h ^ (raw upper(a.pool[s.at + i] => int64) =>! uint64)) *% 1099511628211u64;
-    }
-    pass h;
-};
-
-pub func:word_of = Word(Asm->:a, Span:s) never fails {
-    if (s.len > 13i64) { pass Word.Nothing; }           // STATIC_ASSERT is the longest
-    int64:at = raw slot_of(raw hash_word(a, s), KEYWORD_SLOTS);
-    while (a.keywords[at] != 0i64) unbounded {          // as above
-        if (raw spells(a, s, WORDS[a.keywords[at]])) { pass (a.keywords[at] =>! int32) =>! Word; }
-        at = (at + 1i64) % KEYWORD_SLOTS;
-    }
-    pass Word.Nothing;
-};
-
 // --- names -----------------------------------------------------------------------------------
 
 // A name, with the dots in it.
 pub func:read_name = Span(Asm->:a) {
+    // Most names are all in one piece of the pool, and can stay where they are.
+    int64:start = a.top.pos;
+    int64:p = start;
+    while (p < a.top.end_at) decreases a.top.end_at - p {
+        int64:c = a.pool[p] => int64;
+        if (!(raw in_name(c) || c == DOT)) {
+            if (c == BACKSLASH || c == OPEN_BRACE) { break; }
+            a.top.pos = p;
+            pass Span{ at: start, len: p - start };
+        }
+        p = p + 1i64;
+    }
+    if (p == a.top.end_at && a.top.kind != Kind.Paste) {
+        a.top.pos = p;
+        pass Span{ at: start, len: p - start };
+    }
     int64:from = raw begin_text(a);
     int64:c = relay peek(a);
     while (raw in_name(c) || c == DOT) unbounded {      // to the end of the line at most
@@ -139,11 +122,13 @@ func:pixels = int64(Asm->:a) {
     int64:low = 0i64;
     int64:high = 0i64;
     int64:n = 0i64;
+    bool:gap = false;
     while (true) unbounded {                    // to the end of the line at most
         int64:c = relay peek(a);
-        if (c == UNDERSCORE && n > 0i64) { drop skip(a); continue; }
+        if (c == UNDERSCORE && !gap) { gap = true; drop skip(a); continue; }
         int64:d = raw digit_from(c, a.settings.gfx_digits, 4i64, raw digit(c));
         if (d < 0i64 || d > 3i64) { break; }
+        gap = false;
         if (n == 8i64) { relay warn_at(a, a.here, "only the first eight pixels of this fit in a number"); }
         if (n < 8i64) {
             low = low * 2i64 + (d & 1i64);
@@ -153,6 +138,7 @@ func:pixels = int64(Asm->:a) {
         drop skip(a);
     }
     if (n == 0i64) { relay refuse(a, "the pixels 0 to 3 belong after a `"); }
+    if (gap) { relay refuse(a, "in a number, a _ goes between two pixels"); }
     pass high * 256i64 + low;
 };
 
@@ -163,18 +149,33 @@ func:fixed_point = int64(Asm->:a, int64:whole_part) {
     int128:over = 0i128;
     int128:under = 1i128;
     int64:c = relay peek(a);
-    while (raw is_digit(c) || c == UNDERSCORE) unbounded {      // to the end of the line at most
-        if (c != UNDERSCORE && under < 1000000000000000000i128) {
-            over = over * 10i128 + ((c - ZERO) => int128);
-            under = under * 10i128;
+    bool:gap = true;                            // no _ right after the point
+    bool:any_yet = false;
+    while (raw is_digit(c) || (c == UNDERSCORE && !gap)) unbounded {      // to the end of the line at most
+        gap = c == UNDERSCORE;
+        if (!gap) {
+            any_yet = true;
+            if (under < 1000000000000000000i128) {
+                over = over * 10i128 + ((c - ZERO) => int128);
+                under = under * 10i128;
+            }
         }
         drop skip(a);
         c = relay peek(a);
     }
+    bool:precise = c == 113i64 || c == 81i64;   // q or Q
+    if (gap && any_yet && !precise) { relay refuse(a, "in a number, a _ goes between two digits"); }
     int64:bits = a.settings.precision;
-    if (c == 113i64) {                          // q
+    if (precise) {
         drop skip(a);
-        bits = relay digits(a, 10i64, false);
+        bits = 0i64;
+        c = relay peek(a);
+        if (!(raw is_digit(c))) { relay refuse(a, "a number's digits belong here"); }
+        while (raw is_digit(c)) unbounded {     // to the end of the line at most
+            if (bits < 100i64) { bits = bits * 10i64 + (c - ZERO); }
+            drop skip(a);
+            c = relay peek(a);
+        }
         if (bits < 1i64 || bits > 31i64) { relay refuse(a, "a fixed-point number has 1 to 31 fraction bits"); }
     }
     int128:scale = 1i128 << (bits => int128);
@@ -210,7 +211,7 @@ func:decimal = Token(Asm->:a) {
 
 // After a `\` that has been taken: the character it makes. `mark` is what the string
 // is written between.
-func:escape = int64(Asm->:a, int64:c) {
+pub func:escape = int64(Asm->:a, int64:c) {
     pick (c) {
         (BACKSLASH, QUOTE, APOSTROPHE, OPEN_BRACE, CLOSE_BRACE) { pass c; },
         (110i64) { pass NEWLINE; },
@@ -248,14 +249,15 @@ func:quoted = Span(Asm->:a, int64:quote, bool:triple, bool:raw_text) {
             int64:next = relay peek(a);
             int64:made = relay escape(a, next);
             if (made != NONE) { drop skip(a); drop add_char(a, made); }
-            else if (!(relay continues(a))) { relay refuse(a, `there is no \\&{raw letter(next)} in a string`); }
+            else if (!(relay continues_text(a))) { relay refuse(a, `there is no \\&{raw letter(next)} in a string`); }
             continue;
         }
+        if (c == RETURN) { drop skip_line_end(a); drop add_char(a, NEWLINE); continue; }
         drop skip(a);
         if (c == OPEN_BRACE && !raw_text) {
             Span:s = relay interpolation(a);
             drop add_span(a, s);
-        } else if (c != RETURN) { drop add_char(a, c); }
+        } else { drop add_char(a, c); }
     }
     a.expanding = was;
     pass raw end_text(a, from);
@@ -354,16 +356,15 @@ func:lex = Token(Asm->:a, bool:operand, bool:as_is) {
             if (t.word != Word.Nothing) { t.tok = Tok.Keyword; pass t; }
             relay no_word_before_dot(a, t.text, t.loc);
             if (as_is) { pass t; }
-            if (raw reads(a, t.text, "__SCOPE__")) {
+            if (a.pool[t.text.at] == 95u8 && raw reads(a, t.text, "__SCOPE__")) {
                 if (a.place.section < 0i32) { relay refuse(a, "__SCOPE__ has no value here: no SECTION has begun"); }
                 relay paste(a, raw scope_dots(a));
                 continue;
             }
             int32:known = raw find(a, t.text);
             if (known < 0i32) { pass t; }
-            Symbol:s = a.symbols[known => int64];
-            if (s.what != What.Text) { pass t; }
-            relay paste(a, s.text);
+            if (a.symbols[known => int64].what != What.Text) { pass t; }
+            relay paste_text(a, a.symbols[known => int64].text);
             continue;
         }
         if (raw is_digit(c)) { pass relay decimal(a); }
@@ -380,16 +381,22 @@ func:lex = Token(Asm->:a, bool:operand, bool:as_is) {
             (HASH)         {
                 if (relay peek(a) == QUOTE) { pass relay string_token(a, true); }
                 Token:t = raw simple(a, Tok.Name);
+                int64:first = relay peek(a);
+                if (!(raw starts_name(first)) && first != DOT) { relay refuse(a, "a name or a string belongs after a #"); }
                 t.text = relay read_name(a);
-                if (t.text.len == 0i64) { relay refuse(a, "a name or a string belongs after a #"); }
+                t.value = 1i64;
                 pass t;
             },
             (PERCENT)      {
-                if (operand) { pass relay number_token(a, relay digits(a, 2i64, true)); }
+                // Right before a digit it's a number even after a value, as in RGBASM.
+                int64:next = relay peek(a);
+                int64:d = raw digit_from(next, a.settings.binary_digits, 2i64, raw digit(next));
+                if (operand || next == UNDERSCORE || d == 0i64 || d == 1i64) { pass relay number_token(a, relay digits(a, 2i64, true)); }
                 pass relay either(a, c, Op.Modulo, Op.Number);
             },
             (AMPERSAND)    {
-                if (operand) { pass relay number_token(a, relay digits(a, 8i64, true)); }
+                int64:next = relay peek(a);
+                if (operand || next == UNDERSCORE || (next >= ZERO && next < ZERO + 8i64)) { pass relay number_token(a, relay digits(a, 8i64, true)); }
                 pass relay either(a, c, Op.And, Op.Both);
             },
             (BAR)          { pass relay either(a, c, Op.Or, Op.Either); },

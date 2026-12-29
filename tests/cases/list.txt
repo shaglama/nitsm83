@@ -17,3 +17,4 @@ share share-1.asm share-2.asm share
 no-share share-1.asm share-2.asm
 past-end past-end.asm
 large-maps large-maps.asm
+same-const same-const-1.asm same-const-2.asm

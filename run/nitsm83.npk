@@ -11,7 +11,7 @@ use "../.nitpick/lib/nio.npk".*;
 use "../src/files.npk".*;
 use "../src/header.npk".*;
 use "../src/layout.npk".*;
-use "../src/lexer.npk".{fill_keywords};
+
 use "../src/link.npk".*;
 use "../src/options.npk".*;
 use "../src/report.npk".*;
@@ -83,10 +83,12 @@ func:make = List<uint8>(Asm->:a, Options->:o) {
     if (a.errors == 0i64) { relay join_files(a); }
     if (a.errors == 0i64) { relay lay_out(a); }
     if (a.errors == 0i64) { relay fill_all(a); }
+    if (a.errors == 0i64 && !o.leave) { relay look_at_header(a); }
     if (a.errors > 0i64) { fail GaveUp; }
+    // With nowhere to write it, the ROM itself isn't needed.
+    if (o.rom.len == 0i64) { pass raw list_init::<uint8>(1i64); }
     List<uint8>:rom = raw build_rom(a, a.first_settings.pad);
     if (!o.leave) {
-        relay look_at_header(a);
         drop pad_rom(@rom, a.first_settings.pad);
         drop write_header(@rom, @o.header);
         drop write_sums(@rom);

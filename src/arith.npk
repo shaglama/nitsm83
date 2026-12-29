@@ -14,7 +14,7 @@ pub enum:Op = {
     // what a leaf stands for
     Number;             // `value`
     Symbol;             // the address or value of symbol `a`
-    Here;               // an address: `value` bytes into section `a`
+    Here;               // an address: `value` bytes into section `a`, and the label `b` if it's one's
     BankOfSymbol;       // of symbol `a`
     BankOfSection;      // of the section whose name is `a` bytes at `value` in the pool
     SizeOfSection;
