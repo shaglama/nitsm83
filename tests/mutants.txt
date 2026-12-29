@@ -149,3 +149,4 @@ src/report.npk :: if (org > at) { ==> if (false) {
 src/report.npk :: a.sections[section].org + s.value, 4i64 ==> s.value, 4i64
 src/state.npk :: if (t.up >= 0i32 && !t.quiet && !between) { ==> if (t.up >= 0i32 && !between) {
 src/state.npk :: count > 12i64 && ==> count > 200i64 &&
+src/options.npk :: n : NO_LIMIT; ==> n : 20i64;

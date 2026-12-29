@@ -7,6 +7,9 @@ use "./chars.npk".{upper, digits_fault};
 use "./header.npk".*;
 use "./state.npk".*;
 
+// What `--max-errors 0` comes to: more errors than there can be.
+fixed int64:NO_LIMIT = 9223372036854775807i64;
+
 pub struct:Options = {
     List<string>:sources;
     string:rom;
@@ -185,7 +188,7 @@ func:setting = string(string:word, string:value, Asm->:a, Options->:o) {
     int64?:given = raw number_in(digits, is (many) : 1000000i64 : 255i64);
     int64:n = given ?? -1i64;
     string:wrong = is (n < 0i64) : `"&{value}" isn't a number that &{word} can have` : "";
-    if (many) { a.most_errors = is (n > 0i64) : n : 20i64; }
+    if (many) { a.most_errors = is (n > 0i64) : n : NO_LIMIT; }
     else if (string_equals(word, "--ram")) { o.header.ram = n; }
     else if (string_equals(word, "--old-maker")) { o.header.old_maker = n; }
     else if (string_equals(word, "--version")) { o.header.version = n; }

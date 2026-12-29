@@ -8,7 +8,9 @@ nitsm83 is also a test of the language it's written in: a program that is mostly
 
 [list_loop.npk](findings/list_loop.npk). `for (int64:i in 0i64...list.count) { … list[i] … }` is the most common loop there is. For a slice, up to its `len`, Z3 is asked whether the index is in range, and proves it. For a `List` it's never asked: the row has solver tier 0, whether the list is a parameter, a field or a local with nothing else holding it. So the check stays in the program.
 
-It errs on the safe side, and the Nitpick team has it written down: a list's address is taken when something is pushed on it, so its count is no fixed number to the prover. What's new is the size of it in a program made of lists. In nitsm83, 407 of the 444 checks on an index are of this kind.
+It errs on the safe side, and the Nitpick team has it written down: a list's address is taken when something is pushed on it, so its count is no fixed number to the prover. What's new is the size of it in a program made of lists. In nitsm83's own modules, 489 of the 537 checks on an index are never asked about: the ones on a `List`.
+
+*Counted* on 2026-12-29, from what `scripts/prove.sh` leaves in `build/proofs/rows.txt`: the rows whose third column is `bounds`, less those in the compiler's own library (13, all asked about). In 489 of them the fifth column, the solver tier, is 0.
 
 *Here:* `scripts/prove.sh` asks only about the three modules that work on numbers alone.
 

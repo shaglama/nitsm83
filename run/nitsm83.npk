@@ -25,7 +25,7 @@ func:usage = NIL(NioW->:out) {
 
 Where things are, and what to write:
   -o FILE              the ROM
-  -I FOLDER            look here too for the files that INCLUDE and INCBIN name
+  -I FOLDER            look here too for the files that INCLUDE, INCBIN and READFILE name
   -P FILE              include this file before each source file
   -D NAME[=TEXT]       define NAME, as TEXT or as 1
   --export-all         every label can be used in the other source files
@@ -55,7 +55,7 @@ The memory:
 Messages:
   --no-warnings        only say what is wrong
   --strict             a warning is an error
-  --max-errors N       stop after N errors, 20 unless this says otherwise
+  --max-errors N       stop after N errors, 20 unless this says otherwise: 0 never stops
 
 --precision N, --binary-digits XX and --gfx-digits XXXX set what OPT Q, b and g set.
 nitsm83 does not write the logo in the header: the README says why, and what it means.

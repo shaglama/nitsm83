@@ -39,7 +39,7 @@ nitsm83 main.asm sound.asm -I include -o game.gb --sym game.sym --title "MY GAME
 | `--flat-wram` | one bank of WRAM, `$C000` to `$DFFF` (`rgblink -w`) |
 | `--precision`, `--binary-digits`, `--gfx-digits` | what `OPT` `Q`, `b` and `g` set |
 | `--no-warnings`, `--strict` | hide warnings, or make them errors |
-| `--max-errors N` | stop after N errors: 20 unless this says otherwise |
+| `--max-errors N` | stop after N errors: 20 unless this says otherwise, and 0 for no limit (`rgbasm -X`) |
 
 `nitsm83 --help` lists them all. These names are nitsm83's own, not RGBDS's, except `-o`, `-I`, `-D` and `-P`. An option and its value can be written together, as `--title=NAME`. A number can be decimal, or in base 16 after `$` or `0x`, 2 after `%` or `0b`, and 8 after `&` or `0o`. `--precision` can be written `.8` as well as `8`. `-` is standard input.
 
